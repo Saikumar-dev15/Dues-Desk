@@ -1,4 +1,3 @@
-import asyncio
 import logging
 import os
 import re
@@ -548,9 +547,11 @@ def view(s, lang, say, **extra):
     yn = [{'label': L['yes'], 'value': 'yes'}, {'label': L['no'], 'value': 'no'}]
     opts = {'confirm': yn, 'ask_rem': yn, 'ask_send': yn, 'ask_tone': [{'label': t, 'value': t} for t in ('gentle', 'firm', 'final')]}.get(s['step'], [])
     draft = {k: d.get(k) for k in ('buyer', 'amount', 'reason')} | {'date': fmt_date(d['date'], lang) if d.get('date') else None} if any(d.get(k) for k in ('buyer', 'amount', 'reason', 'date')) else None
-    dues = [{'buyer': x['buyer'], 'amount': x['amount'], 'reason': x.get('reason'), 'date': fmt_date(x['date'], lang), 'replied': x.get('replied', False),
+    rows = sorted((x for x in s['dues'] if s.get('only') in (None, x['buyer'])), key=lambda x: x['date'])  # oldest promise first = overdue ones on top
+    dues = [{'buyer': x['buyer'], 'amount': x['amount'], 'reason': x.get('reason'), 'date': fmt_date(x['date'], lang),
+             'newPromise': fmt_date(x['new_promise'], lang) if x.get('new_promise') else None, 'replied': x.get('replied', False),
              'overdue': x['date'].date() < today, 'late': max(0, (today - x['date'].date()).days), 'sample': x.get('sample', False)}
-            for x in s['dues'] if s.get('only') in (None, x['buyer'])]
+            for x in rows]
     out = dict(say=say, step=s['step'], opts=opts, draft=draft, reminder=s['rem'], dues=dues, stats=stats(s), hint=L.get(HINT_KEY.get(s['step'], ''), ''),
                chips=step_chips(s, lang), minWords=1 if s['step'] == 'greet' else 0)
     out.update(extra)
@@ -644,8 +645,10 @@ def turn(j):
         if a == 'no':
             s.update(step='greet', retry=True, due={}, fails=0)
             return view(s, lang, [prompt(s, lang)])
-        s['dues'].insert(0, dict(d))
-        s['last'] = s['dues'][0]  # the simulated buyer reply must update THIS due, not whatever is first
+        # save exactly what the owner said in "New entry" (the promised date is never changed afterwards)
+        due = {'buyer': d['buyer'], 'amount': d['amount'], 'reason': d.get('reason'), 'date': d['date'], 'new_promise': None, 'replied': False}
+        s['dues'].insert(0, due)
+        s['last'] = due  # the simulated buyer reply is attached to THIS due only
         s.update(step='ask_rem', fails=0)
         return view(s, lang, [L['saved'], prompt(s, lang)])
     elif st == 'ask_rem':
@@ -667,36 +670,33 @@ def turn(j):
         return view(s, lang, [L['sent']] if a == 'yes' else [], done=True)
     return advance(s, lang)
 
-def reply(j):  # simulated buyer voice reply -> promise date updated
+def reply(j):  # simulated buyer voice reply -> stored as the buyer's NEW promise; the date the owner entered stays untouched
     lang, L = j['lang'], S[j['lang']]
     s = SESSIONS.get(j['sid'])
-    if not s or not s['dues']:
+    d = s.get('last') if s else None
+    if not d:  # no entry was just saved in this session: never stamp some other due by accident
         return dict(say=[])
-    date = parse_date(L['reply'], next_if_ambiguous=True)
-    d = s.get('last') or s['dues'][0]
-    d['date'], d['replied'] = date, True
-    return view(s, lang, [L['reply'], L['ack'](d['buyer'], fmt_date(date, lang))], who=['buyer', 'app'])
+    promise = parse_date(L['reply'], next_if_ambiguous=True)
+    d['new_promise'], d['replied'] = promise, True  # d['date'] is NOT changed, so overdue status stays correct
+    return view(s, lang, [L['reply'], L['ack'](d['buyer'], fmt_date(promise, lang))], who=['buyer', 'app'])
 
 # ---------- Sarvam plumbing ----------
+for _lang in S:  # the ONLY audio saved to disk (.cache/tts): the simulated buyer's reply. Everything else is made on demand and kept in memory only.
+    sarvam.keep(S[_lang]['reply'], _lang)
+
 def finish(v, lang):
     """Remember what we are about to say (so /api/tts may speak it) and start synthesising it right now."""
     lines = list(v.get('say') or [])
-    if v.get('reminder'):
-        lines.append(v['reminder']['text'])
     for line in lines:
         SPOKEN[(lang, tts_text(line, lang))] = 1
         SPOKEN.move_to_end((lang, tts_text(line, lang)))
         sarvam.prefetch(line, lang)
+    if v.get('reminder'):  # allowed to be spoken, but only synthesised when the Play button is tapped (saves credits)
+        SPOKEN[(lang, tts_text(v['reminder']['text'], lang))] = 1
     while len(SPOKEN) > 3000:
         SPOKEN.popitem(last=False)
     v['engine'] = 'sarvam' if sarvam.enabled else 'browser'
     return v
-
-def static_prompts():
-    out = []
-    for lang, table in S.items():
-        out += [(v, lang) for k, v in table.items() if isinstance(v, str) and len(v) > 4 and not k.startswith('hint') and v not in (table['yes'], table['no'])]
-    return out
 
 def keyterms(s):  # names and words the speech model should listen for
     base = ['gentle', 'firm', 'final', 'reminder', 'Dues Desk']
@@ -705,9 +705,8 @@ def keyterms(s):  # names and words the speech model should listen for
 @asynccontextmanager
 async def lifespan(_):
     await sarvam.start()
-    if sarvam.enabled:
-        task = asyncio.create_task(sarvam.warm(static_prompts()))
-        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+    if sarvam.enabled:  # no start-up pre-generation any more: voice is made on demand
+        log.info('Sarvam voice is ready (STT %s, TTS %s / %s). Only the buyer reply is saved to disk.', sarvam.stt_model, sarvam.tts_model, sarvam.speaker['hi'])
     else:
         log.warning('No SARVAM_API_KEY found: using the browser voice. Add the key to .env to enable Sarvam.')
     yield

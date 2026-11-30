@@ -263,7 +263,7 @@ function draw(res) {
   }
   if (r) h += `<section class="rem"><div class="msg"><span class="tone">${esc(r.tone)}</span><p>${esc(r.text)}</p><code>upi://pay?pa=demo@upi&amp;am=${r.amount}&amp;cu=INR</code></div><div class="row"><button class="btn" data-act="play">${SPEAKER}${U.play}</button>${r.sentAt ? `<span class="sent">✓ ${U.sent} ${r.sentAt}</span>` : ''}${r.sentAt && !running ? `<button class="btn ghost" data-act="reply">${U.sim}</button>` : ''}</div></section>`;
   const dues = res.dues || [];
-  h += `<section class="ledger"><h3>${U.dues}<small>${dues.length}</small></h3>` + (dues.length ? '<ol>' + dues.map((x) => `<li class="${x.overdue ? 'late' : ''}"><b>${esc(x.buyer)}</b><span class="amt money">${inr(x.amount)}</span><small><span>${esc(x.reason || '')}</span><span>${esc(x.date)}</span>${x.overdue ? `<span class="flag">${U.late(x.late || 1)}</span>` : ''}${x.replied ? `<span class="ok">✓ ${U.promised}</span>` : ''}${x.sample ? `<span>${U.sample}</span>` : ''}</small></li>`).join('') + '</ol>' : `<p class="empty">${U.empty}</p>`) + '</section>';
+  h += `<section class="ledger"><h3>${U.dues}<small>${dues.length}</small></h3>` + (dues.length ? '<ol>' + dues.map((x) => `<li class="${x.overdue ? 'late' : ''}"><b>${esc(x.buyer)}</b><span class="amt money">${inr(x.amount)}</span><small><span>${esc(x.reason || '')}</span><span>${esc(x.date)}</span>${x.overdue ? `<span class="flag">${U.late(x.late || 1)}</span>` : ''}${x.replied && x.newPromise ? `<span class="ok">✓ ${U.promised}: ${esc(x.newPromise)}</span>` : ''}${x.sample ? `<span>${U.sample}</span>` : ''}</small></li>`).join('') + '</ol>' : `<p class="empty">${U.empty}</p>`) + '</section>';
   $('#cards').innerHTML = h;
 }
 

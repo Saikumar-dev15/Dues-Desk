@@ -2,10 +2,10 @@
 
 Speed features
   * one shared HTTP client with keep-alive (no TLS handshake on every turn)
-  * TTS results cached in memory AND on disk, so repeated prompts cost 0 ms and 0 credits
+  * TTS results cached in memory (repeated prompts cost 0 ms and 0 credits while the server runs)
+  * ONLY the texts registered with keep() (the simulated buyer reply) are also saved to disk
   * identical TTS requests that are already running are shared (de-duplicated)
   * TTS for the next reply starts on the server the moment the reply is known
-  * static prompts are pre-generated in the background at start-up
 """
 import asyncio
 import base64
@@ -59,6 +59,7 @@ class Sarvam:
         self.mem = OrderedDict()
         self.mem_max = 400
         self.inflight = {}
+        self.keep_texts = set()  # (lang, spoken text) pairs that are allowed to be saved on disk
         self.client = None
         self.sem = None
 
@@ -139,6 +140,10 @@ class Sarvam:
     def _path(self, key):
         return self.cache_dir / f'{key}.{self.codec}'
 
+    def keep(self, text, lang):
+        """Mark a sentence as 'save this audio file on disk'. Every other sentence stays in memory only."""
+        self.keep_texts.add((lang, tts_text(text, lang)))
+
     def _remember(self, key, audio):
         self.mem[key] = audio
         self.mem.move_to_end(key)
@@ -158,14 +163,15 @@ class Sarvam:
         if key in self.mem:
             self.mem.move_to_end(key)
             return self.mem[key]
-        p = self._path(key)
-        try:
-            if p.exists():
-                audio = p.read_bytes()
-                self._remember(key, audio)
-                return audio
-        except OSError:
-            pass
+        if (lang, text) in self.keep_texts:  # disk is only used for the buyer reply
+            try:
+                p = self._path(key)
+                if p.exists():
+                    audio = p.read_bytes()
+                    self._remember(key, audio)
+                    return audio
+            except OSError:
+                pass
         task = self.inflight.get(key)
         if task is None:
             task = asyncio.ensure_future(self._synth(key, text, lang))
@@ -202,26 +208,9 @@ class Sarvam:
             raise SarvamError(502, 'no audio returned')
         audio = base64.b64decode(''.join(audios))
         self._remember(key, audio)
-        try:
-            self._path(key).write_bytes(audio)
-        except OSError:
-            pass
+        if (lang, text) in self.keep_texts:  # save to disk ONLY the buyer's simulated reply
+            try:
+                self._path(key).write_bytes(audio)
+            except OSError:
+                pass
         return audio
-
-    async def warm(self, lines):
-        """Pre-generate static prompts in the background so the first turns are instant."""
-        if not self.enabled:
-            return
-        todo = [(t, l) for t, l in lines if not self._path(self._key(tts_text(t, l), l)).exists()]
-        log.info('Sarvam warm-up: %d of %d prompts to generate', len(todo), len(lines))
-        for i in range(0, len(todo), 3):
-            if not self.enabled:
-                return
-            results = await asyncio.gather(*(self.speak(t, l) for t, l in todo[i:i + 3]), return_exceptions=True)
-            bad = [r for r in results if isinstance(r, Exception)]
-            if bad:
-                log.warning('Sarvam warm-up problem: %s', bad[0])
-                if isinstance(bad[0], SarvamError) and bad[0].status in (401, 403):
-                    return
-        if self.enabled:
-            log.info('Sarvam voice is ready (STT %s, TTS %s / %s)', self.stt_model, self.tts_model, self.speaker['hi'])
