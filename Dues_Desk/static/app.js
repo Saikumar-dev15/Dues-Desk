@@ -167,29 +167,33 @@ let level = 0, levelRaf = 0;
 function levelLoop() { orb.style.setProperty('--lvl', Math.min(1, level * 9).toFixed(2)); levelRaf = orb.dataset.state === 'listening' ? requestAnimationFrame(levelLoop) : 0; if (!levelRaf) orb.style.setProperty('--lvl', 0); }
 const startLevel = () => { if (!levelRaf) levelLoop(); };
 
-// Voice activity detection: learn the room noise, wait for speech, stop shortly after it ends.
-function capture(endMs) {
+// Voice activity detection. Listening starts the instant the app stops talking (no pause, no waiting for the beep),
+// the room noise is measured continuously, and the last 0.4 s are kept so the first word is never cut off.
+function capture(endMs, startMs) {
   return new Promise((resolve) => {
     const sr = Mic.ctx.sampleRate, begin = performance.now();
-    let pre = [], preN = 0, chunks = [], n = 0, keep = 0, voiced = 0, started = false, hits = 0, floor = 0.006, calN = 0, lastVoice = 0, startAt = 0, done = false;
+    let pre = [], preN = 0, chunks = [], n = 0, keep = 0, voiced = 0, started = false, hits = 0, lastVoice = 0, startAt = 0, done = false;
+    const recent = [];  // recent loudness values; the quiet quarter of them is the room noise
+    const noise = () => { if (!recent.length) return 0.006; const a = recent.slice().sort((x, y) => x - y); return a[Math.floor(a.length * 0.25)]; };
     const fin = (r) => { if (done) return; done = true; Mic.onChunk = null; capture.cancel = null; level = 0; resolve(r); };
     capture.cancel = () => fin({ event: 'aborted' });
     Mic.onChunk = (f) => {
       if (done) return;
       const now = performance.now(); let sum = 0; for (let i = 0; i < f.length; i++) sum += f[i] * f[i];
-      const rms = Math.sqrt(sum / f.length), thr = Math.max(0.014, Math.min(0.05, floor * 3)), loud = rms > thr;
+      const rms = Math.sqrt(sum / f.length);
+      const thr = Math.max(0.01, Math.min(0.04, noise() * 2.2 + 0.004)), loud = rms > thr, still = rms > thr * 0.7;  // "still" keeps soft word endings
       level = rms;
       if (!started) {
-        if (now - begin < 250) { floor = Math.min(0.02, (floor * calN + rms) / (calN + 1)); calN++; }  // first quarter second: measure the room
-        else if (!loud) floor = Math.min(0.02, floor * 0.95 + rms * 0.05);
-        pre.push(f); preN += f.length; while (preN - pre[0].length > sr * 0.4) preN -= pre.shift().length;  // keep 0.4 s so the first syllable is not cut
-        hits = loud && now - begin >= 250 ? hits + 1 : 0;
+        recent.push(rms); if (recent.length > 40) recent.shift();
+        pre.push(f); preN += f.length; while (preN - pre[0].length > sr * 0.4) preN -= pre.shift().length;
+        hits = loud && now - begin > 170 ? hits + 1 : 0;  // ignore our own beep for the first 170 ms
         if (hits >= 3) { started = true; startAt = lastVoice = now; chunks = pre; pre = []; n = preN; keep = n; voiced = 0; }
-        else if (now - begin > 7000) fin({ event: 'silence' });
+        else if (now - begin > startMs) fin({ event: 'silence' });
         return;
       }
       chunks.push(f); n += f.length;
-      if (loud) { lastVoice = now; voiced += f.length; keep = n; }
+      if (still) { lastVoice = now; keep = n; }
+      if (loud) voiced += f.length;
       if (now - lastVoice > endMs) {
         if (voiced < sr * 0.2) { started = false; hits = 0; chunks = []; pre = []; preN = n = voiced = 0; return; }  // a click or cough, not speech
         fin({ audio: wav16k(chunks, keep + sr * 0.25, sr), ms: Math.round(now - startAt) });
@@ -197,14 +201,15 @@ function capture(endMs) {
     };
   });
 }
-const SHORT_ANSWER = ['confirm', 'ask_rem', 'ask_send', 'ask_tone'];  // yes/no/tone answers: stop sooner
+// How long to wait after you stop talking: short for yes/no, longer for a whole sentence with natural pauses.
+const endFor = (step) => (['confirm', 'ask_rem', 'ask_send', 'ask_tone'].includes(step) ? 600 : step === 'greet' ? 1200 : 950);
 
 async function hearSarvam(res) {
-  await sleep(100);  // let the speaker's tail fade so the mic does not hear the app
-  setStatus('listening'); beep(); await sleep(110);
-  startLevel();
+  setStatus('listening'); startLevel();
   const stopper = new Promise((r) => { clickResolve = r; });
-  const r = await Promise.race([capture(SHORT_ANSWER.includes(res.step) ? 600 : 800), stopper]);
+  const cap = capture(endFor(res.step), res.step === 'greet' ? 10000 : 8000);  // already recording while the beep plays
+  setTimeout(beep, 20);
+  const r = await Promise.race([cap, stopper]);
   if (capture.cancel) capture.cancel();
   return r;
 }
@@ -248,6 +253,7 @@ function draw(res) {
     const s = res.stats;
     $('#stats').innerHTML = `<div><dt>${U.pending}</dt><dd class="money">${inr(s.total)}</dd></div><div><dt>${U.count}</dt><dd>${s.count}</dd></div><div><dt>${U.overdue}</dt><dd class="${s.overdue ? 'bad' : ''}">${s.overdue}</dd></div>`;
   }
+  const tip = $('#tip'); tip.textContent = res.hint || ''; tip.hidden = !res.hint;
   $('#opts').innerHTML = (res.opts || []).map((o) => `<button data-v="${esc(o.label)}">${esc(o.label)}</button>`).join('');
   $('#chips').innerHTML = (res.chips || []).map((c) => `<button data-v="${esc(c)}">${esc(c)}</button>`).join('');
   const d = res.draft, r = res.reminder; let h = '';

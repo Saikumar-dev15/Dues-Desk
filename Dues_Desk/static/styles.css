@@ -27,7 +27,7 @@ ol, ul { list-style: none; }
 .app { max-width: 520px; margin: 0 auto; padding: 14px 16px 230px; padding-top: calc(14px + env(safe-area-inset-top)); }
 @media (max-width: 899px) {  /* phone: conversation, then the ledger, then the typing box */
   .layout { display: flex; flex-direction: column; } .talk { display: contents; }
-  .stage { order: 1; } .opts { order: 2; } .chips { order: 3; } .book { order: 4; } .typed { order: 5; }
+  .stage { order: 1; } .tip { order: 1; } .opts { order: 2; } .chips { order: 3; } .book { order: 4; } .typed { order: 5; }
 }
 @media (min-width: 900px) { .app { max-width: 1040px; padding: 22px 28px 230px; } .layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: start; } .book { position: sticky; top: 16px; } }
 
@@ -68,6 +68,8 @@ h1 { font-size: 27px; font-weight: 800; letter-spacing: -.4px; line-height: 1.05
 @keyframes dot { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-4px); } }
 @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
 .hint { color: var(--mut); font-size: 20px; margin: 0; padding: 4px 2px; }
+.tip { margin: 2px 0 6px; padding: 7px 12px; border-left: 4px solid var(--saffron); background: var(--card); border-radius: 4px; color: var(--mut); font-size: 17px; }
+.tip[hidden] { display: none; }
 .notice { background: color-mix(in srgb, var(--red) 14%, var(--card)); border-left: 5px solid var(--red); padding: 8px 12px; margin: 0; font-weight: 600; border-radius: 4px; font-size: 17px; }
 
 .opts { display: flex; gap: 10px; margin: 10px 0; }

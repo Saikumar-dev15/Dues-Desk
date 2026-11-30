@@ -1,9 +1,3 @@
-"""Dues Desk (Python / FastAPI).
-
-FastAPI owns ALL conversation logic: parsing, state, reminders.
-Voice is powered by Sarvam AI (speech-to-text + text-to-speech) through sarvam.py.
-If no SARVAM_API_KEY is set (or Sarvam is unreachable) the browser's own voice is used instead.
-"""
 import asyncio
 import logging
 import os
@@ -23,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 BASE = Path(__file__).parent
 load_dotenv(BASE / '.env')
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+logging.getLogger('httpx').setLevel(logging.WARNING)
 log = logging.getLogger('dues-desk')
 
 from sarvam import Sarvam, SarvamError, tts_text  # noqa: E402  (after load_dotenv so the key is visible)
@@ -38,20 +33,56 @@ def norm(s):
     s = re.sub(r'(?<=\d),(?=\d)', '', s)
     return s.replace('\u093c', '').replace('\u0901', '\u0902').lower()  # strip nukta, chandrabindu
 
+import difflib
+
+def close(tok, options, cutoff=0.8, minlen=4):
+    """Spelling correction: the option that looks most like tok (or None). Short words must match exactly."""
+    if len(tok) < minlen:
+        return None
+    m = difflib.get_close_matches(tok, options, n=1, cutoff=cutoff)
+    return m[0] if m else None
+
+def _norm_keys(d):
+    return {norm(k): v for k, v in d.items()}
+
 MULT = {'k': 1e3, 'thousand': 1e3, 'हजार': 1e3, 'hazaar': 1e3, 'hazar': 1e3, 'lakh': 1e5, 'lakhs': 1e5, 'lac': 1e5, 'लाख': 1e5, 'hundred': 100, 'सौ': 100}
-WORDS = {'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'छह': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10, 'बीस': 20, 'तीस': 30, 'चालीस': 40, 'पचास': 50, 'साठ': 60, 'सत्तर': 70, 'अस्सी': 80, 'नब्बे': 90,
-         'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9, 'ten': 10, 'twenty': 20, 'thirty': 30, 'forty': 40, 'fifty': 50, 'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90, 'डेढ': 1.5, 'ढाई': 2.5}
+
+# Hindi number words 1..99 (every word is a single token in Hindi, so "पच्चीस हजार" works)
+_HI_1_31 = 'एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह सोलह सत्रह अठारह उन्नीस बीस इक्कीस बाईस तेईस चौबीस पच्चीस छब्बीस सत्ताईस अट्ठाईस उनतीस तीस इकतीस'.split()
+_HI_32_99 = ('बत्तीस तैंतीस चौंतीस पैंतीस छत्तीस सैंतीस अड़तीस उनतालीस चालीस इकतालीस बयालीस तैंतालीस चौवालीस पैंतालीस छियालीस सैंतालीस अड़तालीस उनचास पचास इक्यावन बावन तिरेपन चौवन पचपन छप्पन सत्तावन अट्ठावन उनसठ '
+             'साठ इकसठ बासठ तिरसठ चौंसठ पैंसठ छियासठ सड़सठ अड़सठ उनहत्तर सत्तर इकहत्तर बहत्तर तिहत्तर चौहत्तर पचहत्तर छिहत्तर सतहत्तर अठहत्तर उनासी अस्सी इक्यासी बयासी तिरासी चौरासी पचासी छियासी सत्तासी अट्ठासी नवासी नब्बे '
+             'इक्यानवे बानवे तिरानवे चौरानवे पचानवे छियानवे सत्तानवे अट्ठानवे निन्यानवे').split()
+assert len(_HI_1_31) == 31 and len(_HI_32_99) == 68
+_HI_ALIASES = {'पाँच': 5, 'छः': 6, 'छे': 6, 'पन्द्रह': 15, 'अट्ठारह': 18, 'बाइस': 22, 'तेइस': 23, 'सताईस': 27, 'सत्ताइस': 27, 'अठाईस': 28, 'अट्ठाइस': 28, 'इकत्तीस': 31, 'तैतीस': 33, 'चौतीस': 34, 'पैतीस': 35,
+               'सैतीस': 37, 'चवालीस': 44, 'पैंतालिस': 45, 'पैतालीस': 45, 'तिरपन': 53, 'अठावन': 58, 'पैसठ': 65, 'उन्हत्तर': 69, 'पचत्तर': 75, 'इक्यानबे': 91, 'पंचानवे': 95}
+_EN_ONES = {'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9}
+_EN_TEENS = {'ten': 10, 'eleven': 11, 'twelve': 12, 'thirteen': 13, 'fourteen': 14, 'fifteen': 15, 'sixteen': 16, 'seventeen': 17, 'eighteen': 18, 'nineteen': 19}
+_EN_TENS = {'twenty': 20, 'thirty': 30, 'forty': 40, 'fourty': 40, 'fifty': 50, 'sixty': 60, 'seventy': 70, 'eighty': 80, 'ninety': 90}
+WORDS = {w: i for i, w in enumerate(_HI_1_31, 1)} | {w: i for i, w in enumerate(_HI_32_99, 32)} | _HI_ALIASES | _EN_ONES | _EN_TEENS | _EN_TENS | {'डेढ': 1.5, 'ढाई': 2.5}
+WORDS = _norm_keys(WORDS)
+
+# month names (English, Hindi, Roman-Hindi, common short forms)
+MONTHS = {1: 'january jan janvari janwari जनवरी', 2: 'february feb febuary farvari pharvari फरवरी', 3: 'march mar मार्च', 4: 'april apr aprail अप्रैल', 5: 'may mai मई', 6: 'june jun जून', 7: 'july jul julai जुलाई',
+          8: 'august aug agast अगस्त', 9: 'september sep sept sitambar sitamber सितंबर सितम्बर', 10: 'october oct aktubar aktoobar अक्टूबर अक्तूबर', 11: 'november nov navambar navember नवंबर नवम्बर', 12: 'december dec disambar disember दिसंबर दिसम्बर'}
+MONTH = {norm(w): m for m, ws in MONTHS.items() for w in ws.split()}
+MONTH_FUZZ = [w for w in MONTH if len(w) >= 5]
+MONTH_RE = '(?:' + '|'.join(sorted(map(re.escape, MONTH), key=len, reverse=True)) + ')'
+
+def month_of(tok):
+    return MONTH.get(tok) or MONTH.get(close(tok, MONTH_FUZZ, 0.8, 5) or '')
+
 AMT = re.compile(r'(\d+(?:\.\d+)?)(?!\d)\s*(k|thousand|हजार|hazaar|hazar|lakhs?|lac|लाख|hundred|सौ)?(?![^\W\d_])')
-NOT_AMT = re.compile(r'\s*(तारीख|tareekh|tarikh|date|दिन|din|days?|हफ्ते|hafte|weeks?|बजे|baje)')
+NOT_AMT = re.compile(r'\s*(?:तारीख|तारिख|tareekh|tarikh|date|दिन|din|days?|हफ्ते|hafte|weeks?|महीने|mahine|months?|बजे|baje|st\b|nd\b|rd\b|th\b|वीं|' + MONTH_RE + ')')
 
 def parse_amount(raw):
     t, found = norm(raw), []
+    t = re.sub(r'(?<![\d.])(?:20\d\d-\d{1,2}-\d{1,2}|\d{1,2}\s*[/\-]\s*\d{1,2}(?:\s*[/\-]\s*\d{2,4})?|\d{1,2}\.\d{1,2}\.\d{2,4})(?!\d)', ' ', t)  # numeric dates are not amounts
     for m in AMT.finditer(t):  # digits: 40000, 40k, 1.5 lakh, 40 हजार (skips "5 तारीख")
-        if not NOT_AMT.match(t, m.end()):
+        if not NOT_AMT.match(t, m.end()) and not re.search(MONTH_RE + r'\s*$', t[:m.start()]):  # "20 December" / "December 20" are dates
             found.append(float(m.group(1)) * MULT.get(m.group(2), 1))
     total = cur = 0  # words: "चालीस हजार", "forty thousand", "डेढ़ लाख"
     used = seen = False
-    for w in re.split(r'[\s,।.]+', t) + ['']:
+    for w in re.split(r'[\s,।.\-]+', t) + ['']:
         if w in WORDS:
             cur = WORDS[w] if WORDS[w] % 1 else cur + WORDS[w]
             seen = True
@@ -78,24 +109,209 @@ MO = {'hi': ['जनवरी', 'फ़रवरी', 'मार्च', 'अप
 def add_days(now, n):
     return (now + timedelta(days=n)).replace(hour=12, minute=0, second=0, microsecond=0)
 
-def parse_date(raw, now=None, next_if_ambiguous=False):
-    """Returns datetime, 'ambiguous' (e.g. "Friday" said on a Friday) or None."""
-    now = now or datetime.now()
-    tk = [x for x in re.split(r'[\s,।.?!]+', norm(raw)) if x]
-    has = lambda *w: any(norm(x) in tk for x in w)
-    nxt = has('next', 'अगले', 'अगला', 'agle', 'agla')
-    for i, names in enumerate(DAYS):
-        if any(norm(n) in tk for n in names):
-            diff = (i - now.isoweekday() % 7) % 7
-            if diff == 0 and not nxt:
-                return add_days(now, 7) if next_if_ambiguous else 'ambiguous'
-            diff = diff or 7
-            return add_days(now, diff + 7 if nxt else diff)
-    if has('परसों', 'parso'): return add_days(now, 2)
-    if has('कल', 'kal', 'tomorrow'): return add_days(now, 1)
-    if has('आज', 'aaj', 'today'): return add_days(now, 0)
-    if nxt and has('हफ्ते', 'hafte', 'week'): return add_days(now, 7)
+# ---------- dates: understands them the way people actually say them ----------
+def _words(text):
+    return {norm(w) for w in text.split()}
+
+FILL = _words('of the on by till until before for को ko तक tak से se की ki का ka के ke is it was will be date तारीख तारिख tareekh tarikh tarik')
+DAY_MARK = _words('date तारीख तारिख tareekh tarikh tarik')
+DAY_UNITS = _words('day days din दिन dino दिनों')
+WEEK_UNITS = _words('week weeks hafta hafte haftey हफ्ता हफ्ते हफ्तों सप्ताह')
+MONTH_UNITS = _words('month months mahina mahine महीना महीने महिना महिने')
+AGO = _words('ago पहले pehle pahle')
+NEXTW = _words('next अगले अगला agle agla aglay')
+ENDW = _words('end अंत आखिर आख़िर akhir akhri last antim')
+DAYIDX = {norm(n): i for i, names in enumerate(DAYS) for n in names}
+DAYFUZZ = [w for w in DAYIDX if len(w) >= 5]
+_RO_1_31 = ('ek do teen char paanch chhe saat aath nau das gyarah barah terah chaudah pandrah solah satrah atharah unnis bees ikkis baais teis chaubis pachchis chhabbis sattais atthais untis tees ikattis').split()
+_RO_ALIAS = {'panch': 5, 'pach': 5, 'chhah': 6, 'cheh': 6, 'che': 6, 'nao': 9, 'gyaarah': 11, 'pandra': 15, 'ikkees': 21, 'bais': 22, 'tais': 23, 'chobis': 24, 'pachis': 25, 'pachchees': 25, 'chhabis': 26,
+             'sattaees': 27, 'atthaees': 28, 'tis': 30, 'ikatis': 31}
+_EN_ORD = {'first': 1, 'second': 2, 'third': 3, 'fourth': 4, 'fifth': 5, 'sixth': 6, 'seventh': 7, 'eighth': 8, 'ninth': 9, 'tenth': 10, 'eleventh': 11, 'twelfth': 12, 'thirteenth': 13, 'fourteenth': 14, 'fifteenth': 15,
+           'sixteenth': 16, 'seventeenth': 17, 'eighteenth': 18, 'nineteenth': 19, 'twentieth': 20, 'thirtieth': 30}
+DAYNUM = {norm(w): i for i, w in enumerate(_HI_1_31, 1)} | {norm(k): v for k, v in _HI_ALIASES.items() if v <= 31} | {w: i for i, w in enumerate(_RO_1_31, 1)} | _RO_ALIAS \
+    | _EN_ONES | _EN_TEENS | {'twenty': 20, 'thirty': 30} | _EN_ORD
+_COMPOUND_UNITS = _EN_ONES | {k: v for k, v in _EN_ORD.items() if v < 10}
+
+def add_months(now, n):
+    y, m = divmod(now.year * 12 + now.month - 1 + n, 12)
+    m += 1
+    for d in (now.day, 30, 29, 28):  # 31 January + 1 month -> 28/29 February
+        try:
+            return now.replace(year=y, month=m, day=d, hour=12, minute=0, second=0, microsecond=0)
+        except ValueError:
+            pass
+
+def _mk(now, mo, d, y=None):
+    """Build a date. Without a year: this year, unless that is more than ~6 months ago (then they mean next year)."""
+    try:
+        dt = datetime(y or now.year, mo, d, 12)
+    except ValueError:
+        return None
+    if y is None and dt.date() < now.date() - timedelta(days=180):
+        try:
+            dt = dt.replace(year=dt.year + 1)
+        except ValueError:
+            pass
+    return dt
+
+def _next_day_of_month(now, d):  # "the 20th" -> the next 20th (this month if still ahead, else next month)
+    for k in range(13):
+        c = add_months(now.replace(day=1), k)
+        try:
+            c = c.replace(day=d)
+        except ValueError:
+            continue
+        if c.date() >= now.date():
+            return c
     return None
+
+def day_value(tok):
+    """(day 1..31, had_suffix) for "20", "20th", "बीस", "twenty", "tareekh" forms, else None."""
+    m = re.fullmatch(r'(\d{1,2})(st|nd|rd|th|वीं|वां|वा|तारीख)?', tok)
+    if m:
+        v = int(m.group(1))
+        return (v, bool(m.group(2))) if 1 <= v <= 31 else None
+    v = DAYNUM.get(tok)
+    return (v, False) if v else None
+
+def scan_date(raw, now=None, next_if_ambiguous=False, bare_day=False):
+    """Returns (result, leftover_text). result is a datetime, 'ambiguous' ("Friday" said on a Friday) or None.
+    Understands: 20 December, 20th of Dec, December 20 2026, 20/12, 20-12-2026, 2026-12-20, 20 दिसंबर, बीस दिसंबर,
+    Friday / शुक्रवार / next Monday, tomorrow / कल / परसों, in 3 days / 3 दिन बाद / after 2 weeks, next week / next month,
+    end of month / महीने के अंत, "the 20th" / 20 तारीख. Misspellings ("Decmber", "fryday") are corrected."""
+    now = (now or datetime.now()).replace(hour=12, minute=0, second=0, microsecond=0)
+    t = norm(raw)
+    # 1) numeric forms
+    m = re.search(r'(?<![\d.])(20\d\d)-(\d{1,2})-(\d{1,2})(?!\d)', t)
+    if m:
+        dt = _mk(now, int(m.group(2)), int(m.group(3)), int(m.group(1)))
+        if dt:
+            return dt, t[:m.start()] + ' ' + t[m.end():]
+    for m in re.finditer(r'(?<![\d.])(\d{1,2})\s*([/\-.])\s*(\d{1,2})(?:\s*\2\s*(\d{2,4}))?(?!\d)', t):
+        if m.group(2) == '.' and not m.group(4):  # "1.5 lakh" is an amount, not 1 May
+            continue
+        if re.match(r'\s*(?:lakhs?|lac|लाख|k\b|हजार|hazaar|hazar|thousand)', t[m.end():]):
+            continue
+        y = int(m.group(4)) if m.group(4) else None
+        if y is not None and y < 100:
+            y += 2000
+        dt = _mk(now, int(m.group(3)), int(m.group(1)), y)
+        if dt:
+            return dt, t[:m.start()] + ' ' + t[m.end():]
+    # 2) word forms
+    toks = [x for x in re.split(r'[\s,।?!;:()"\'\-]+|(?<!\d)\.+|\.+(?!\d)', t) if x]
+    items, i = [], 0
+    while i < len(toks):
+        a = toks[i]
+        if a in ('twenty', 'thirty') and i + 1 < len(toks) and toks[i + 1] in _COMPOUND_UNITS:  # "twenty five", "twenty-first"
+            items.append({'o': [a, toks[i + 1]], 't': a + '+' + toks[i + 1], 'd': (DAYNUM[a] + _COMPOUND_UNITS[toks[i + 1]], False)})
+            i += 2
+            continue
+        items.append({'o': [a], 't': a, 'd': day_value(a)})
+        i += 1
+    used, res = set(), None
+
+    def near(i, step):
+        j = i + step
+        if 0 <= j < len(items) and items[j]['t'] in FILL:
+            j += step
+        return j if 0 <= j < len(items) else None
+
+    for i, it in enumerate(items):  # "20 December", "December 20", "the 20th of Dec", "20 दिसंबर 2026"
+        mo = month_of(it['t'])
+        if not mo:
+            continue
+        for step in (-1, 1):
+            j = near(i, step)
+            if j is None or not items[j]['d'] or j in used:
+                continue
+            yi = next((k for k, x in enumerate(items) if abs(k - i) <= 3 and k != j and re.fullmatch(r'20\d\d', x['t'])), None)
+            res = _mk(now, mo, items[j]['d'][0], int(items[yi]['t']) if yi is not None else None)
+            if res:
+                used |= {i, j} | ({yi} if yi is not None else set())
+                break
+        if res:
+            break
+
+    def qty(it):
+        tk = it['t']
+        if tk.isdigit() and len(tk) <= 3:
+            return int(tk)
+        if it['d']:
+            return it['d'][0]
+        if tk in ('a', 'an'):
+            return 1
+        v = WORDS.get(tk)
+        return int(v) if v and v % 1 == 0 else None
+
+    if res is None:  # relative: "in 3 days", "3 दिन बाद", "next week", "next month", "end of month"
+        for i, it in enumerate(items):
+            unit = 'd' if it['t'] in DAY_UNITS else 'w' if it['t'] in WEEK_UNITS else 'm' if it['t'] in MONTH_UNITS else None
+            if not unit or i in used:
+                continue
+            around = {x['t'] for x in items[max(0, i - 3):i + 4]}
+            prev = items[i - 1] if i else None
+            if unit == 'm' and around & ENDW:
+                nxt_m = add_months(now.replace(day=1), 1)
+                res, used = nxt_m - timedelta(days=1), used | {i}
+                break
+            if prev and prev['t'] in NEXTW:
+                n = 1
+            else:
+                n = qty(prev) if prev else None
+            if n is None:
+                continue
+            if any(x['t'] in AGO for x in items[i + 1:i + 3]):
+                n = -n
+            res = add_months(now, n) if unit == 'm' else add_days(now, n * (7 if unit == 'w' else 1))
+            used |= {i, i - 1}
+            break
+
+    if res is None:  # weekdays, also with spelling mistakes
+        nxt = any(x['t'] in NEXTW for x in items)
+        for i, it in enumerate(items):
+            w = DAYIDX.get(it['t'])
+            if w is None:
+                c = close(it['t'], DAYFUZZ, 0.8, 5)
+                w = DAYIDX.get(c) if c else None
+            if w is None:
+                continue
+            used.add(i)
+            diff = (w - now.isoweekday() % 7) % 7
+            if diff == 0 and not nxt:
+                res = add_days(now, 7) if next_if_ambiguous else 'ambiguous'
+            else:
+                res = add_days(now, 7 if diff == 0 else diff + (7 if nxt else 0))
+            break
+
+    if res is None:  # today / tomorrow / day after tomorrow
+        for i, it in enumerate(items):
+            tk = it['t']
+            if tk in ('परसों', 'parso'):
+                res = add_days(now, 2)
+            elif tk in ('कल', 'kal') or close(tk, ['tomorrow'], 0.8, 6):
+                res = add_days(now, 2 if i >= 2 and items[i - 1]['t'] == 'after' and items[i - 2]['t'] == 'day' else 1)
+            elif tk in ('आज', 'aaj', 'today'):
+                res = add_days(now, 0)
+            if res is not None:
+                used.add(i)
+                break
+
+    if res is None:  # "the 20th", "20 तारीख", or a bare "20" when we asked for a date
+        for i, it in enumerate(items):
+            if not it['d']:
+                continue
+            marked = it['d'][1] or any(0 <= j < len(items) and items[j]['t'] in DAY_MARK for j in (i - 1, i + 1))
+            if marked or bare_day:
+                res = _next_day_of_month(now, it['d'][0])
+                if res:
+                    used.add(i)
+                    break
+
+    return res, ' '.join(w for k, x in enumerate(items) if k not in used for w in x['o'])
+
+def parse_date(raw, now=None, next_if_ambiguous=False, bare_day=False):
+    return scan_date(raw, now, next_if_ambiguous, bare_day)[0]
 
 def fmt_date(d, lang):
     return f"{WD[lang][d.isoweekday() % 7]}, {d.day} {MO[lang][d.month - 1]}"
@@ -107,46 +323,82 @@ STOP = r'promised?|promises|promising|will|by|on|due|next|till|until|before|toda
 def clean_reason(text):  # keep only the purpose: "crackers promises next Tuesday" -> "crackers"
     t = re.sub(r"^(?:(?:it is|it's|this is)\s+)?for\s+(?:the\s+)?", '', text.strip(), flags=re.I)
     t = re.split(r'(?:\s*[,.।]|\s+(?:' + STOP + r')(?=\s|[,.।]|$))', t, maxsplit=1, flags=re.I)[0].strip()
-    return ' '.join(t.split()[:4])
+    out = []
+    for w in t.split():  # a number or a month means the date started: "cloth 20 December" -> "cloth"
+        if re.match(r'\d', norm(w)) or month_of(norm(w)):
+            break
+        out.append(w)
+    return ' '.join(out[:4])
+
+def tidy_name(n):  # "ramesh traders." -> "Ramesh Traders"; Hindi names stay as spoken
+    n = re.sub(r'\s+', ' ', n.strip(' .,।-'))
+    return n.title() if n.isascii() and n == n.lower() else n
+
+def canon_buyer(name, dues):
+    """Spelling correction for buyers: "suresh textile" / "Sures Textiles" -> the buyer you already have."""
+    n = tidy_name(name)
+    best, score = None, 0.0
+    for x in dues:
+        for cand in (x['buyer'], x.get('alias', '')):
+            if cand:
+                r = difflib.SequenceMatcher(None, norm(n), norm(cand)).ratio()
+                if r > score:
+                    best, score = x['buyer'], r
+    return best if score >= 0.86 else n
+
+BUYER_LINK = re.compile(r'^(.+?)\s+(?:को|ko|से|se|ने|ne|का|ka|की|ki|के|ke|owes?|owns?|has to pay|have to pay|needs? to pay|must pay|will pay|pays?|bought|ordered|baaki|बाकी)(?=\s|$)(?!\s+(?:लिए|liye))', re.I)
 
 def parse_due(raw):
     s = re.sub(r'\s+', ' ', raw).strip()
     buyer = None
-    m = re.match(r'^(.+?)\s+(?:को|ko|से|se|ने|ne|owes?|has to pay)(?=\s|$)', s, re.I)
-    if m and not re.search(r'\d', m.group(1)) and len(m.group(1).split()) <= 5:
-        buyer = m.group(1).strip()
+    m = BUYER_LINK.match(s)
+    if m and not re.search(r'\d', m.group(1)) and len(m.group(1).split()) <= 5 and norm(m.group(1)) not in REASONS:
+        buyer = tidy_name(m.group(1))
     reason = next((w for w in re.split(r'[\s,।.]+', s) if norm(w) in REASONS), None)
     if not reason:
         f = re.search(r'\bfor\s+(.+)$', s, re.I) or re.search(r'(\S+(?:\s\S+)?)\s+के\s+लिए', s)
         reason = clean_reason(f.group(1)) or None if f else None
-    d = parse_date(s)
-    return {'buyer': buyer, 'amount': parse_amount(s), 'reason': reason, 'date': d if isinstance(d, datetime) else None, 'amb': d == 'ambiguous'}
+    d, rest = scan_date(s)  # take the date out first, so "20 December" can never be read as an amount of 20
+    return {'buyer': buyer, 'amount': parse_amount(rest), 'reason': reason, 'date': d if isinstance(d, datetime) else None, 'amb': d == 'ambiguous'}
+
+YES = [norm(x) for x in 'yes yeah yep yup yas ya yaa yah yea okay ok sure correct right haan han haa hanji ji jee theek thik sahi bilkul हां हाँ हा हान जी ठीक सही बिल्कुल बिलकुल'.split()]
+NO = [norm(x) for x in 'no nope nah nahi nahin nai nhi galat wrong नहीं नही नहि ना गलत'.split()]
 
 def parse_yes_no(raw):
-    t = norm(raw)
-    if len(t.split()) > 4:  # long speech is not a clear yes/no
+    toks = [x for x in re.split(r'[\s,।.?!]+', norm(raw)) if x]
+    if len(toks) > 4:  # long speech is not a clear yes/no
         return None
-    if re.search(r'(नहीं|नही|nahi|nahin|\bno\b|nope|गलत|galat)', t): return 'no'
-    if re.search(r'(हां|\bहा\b|जी|ठीक|सही|\byes\b|yeah|\bok\b|okay|haan|\bji\b|theek|sahi|correct|बिल्कुल)', t): return 'yes'
+    for want, words in (('no', NO), ('yes', YES)):  # "no" first: "सही नहीं" means no
+        if any(w in words or close(w, words, 0.75, 3) for w in toks):
+            return want
     return None
 
-TONES = (('gentle', r'gentle|जेंटल|नरम|soft|polite'), ('firm', r'firm|फर्म|सख्त'), ('final', r'final|फाइनल|आखिरी|last'))
+TONES = (('gentle', r'gentle|जेंटल|नरम|soft|polite'), ('firm', r'firm|फर्म|सख्त|strict'), ('final', r'final|फाइनल|आखिरी|last'))
+TONE_WORDS = {'gentle': 'gentle', 'jentle': 'gentle', 'gentel': 'gentle', 'soft': 'gentle', 'polite': 'gentle', 'firm': 'firm', 'farm': 'firm', 'strict': 'firm', 'final': 'final', 'fainal': 'final', 'finale': 'final', 'last': 'final'}
 
 def parse_tone(raw):
     t = norm(raw)
     hits = [tone for tone, pat in TONES if re.search(pat, t)]
+    if not hits:  # spelling mistakes: "gentel", "fainal"
+        hits = sorted({TONE_WORDS[c] for w in re.split(r'[\s,।.?!]+', t) if (c := close(w, list(TONE_WORDS), 0.75, 4))})
     return hits[0] if len(hits) == 1 else None  # two tone words at once is not a clear choice
 
 # ---------- spoken copy ----------
 inr = lambda n: f"{int(n):,}"
 S = {
-    'hi': {'yes': 'हाँ', 'no': 'नहीं', 'greet': 'नमस्ते। नया due जोड़ना है, या dues देखने हैं?', 'addHelp': 'बोलिए, जैसे: रमेश ट्रेडर्स को 40,000 देना है, कपड़ा, Friday का वादा है।', 'again': 'ठीक है, पूरी बात दोबारा बोलिए।', 'nudge': 'बोलिए, मैं सुन रहा हूँ।',
+    'hi': {'yes': 'हाँ', 'no': 'नहीं', 'greet': 'नमस्ते। नया due जोड़ना है, या dues देखने हैं?', 'addHelp': 'बोलिए: किसका, कितना, और कब तक?', 'hintAdd': 'जैसे: “रमेश ट्रेडर्स को 40,000 देना है, कपड़ा, 20 दिसंबर का वादा है।”', 'hintAmount': 'जैसे: 40,000 या चालीस हज़ार', 'hintBuyer': 'जैसे: रमेश ट्रेडर्स',
+           'hintReason': 'जैसे: कपड़ा, पैकेजिंग, पार्ट्स', 'hintDate': 'जैसे: 20 दिसंबर, शुक्रवार, कल, 7 दिन बाद',
+           'helpAmount': 'रकम समझ नहीं आई। जैसे बोलिए: चालीस हज़ार।', 'helpDate': 'तारीख समझ नहीं आई। जैसे बोलिए: 20 दिसंबर, शुक्रवार, या 7 दिन बाद।', 'helpReason': 'सामान समझ नहीं आया। जैसे बोलिए: कपड़ा।',
+           'giveup': 'ठीक है। माइक दबाकर बोलिए, मैं यहीं से आगे बढ़ूँगा।', 'again': 'ठीक है, पूरी बात दोबारा बोलिए।', 'nudge': 'बोलिए, मैं सुन रहा हूँ।',
            'unclear': 'आवाज़ साफ़ नहीं आई, दोबारा बोलिए।', 'quiet': 'कुछ सुनाई नहीं दिया। माइक फिर दबाइए।', 'askAmount': 'कितनी रकम बाकी है?', 'askBuyer': 'किसकी dues है?', 'askReason': 'यह किस सामान या काम के लिए है?',
            'askDate': 'कब तक देने का वादा है?', 'askDateAmb': 'आज या अगले हफ़्ते?', 'saved': 'सेव हो गया।', 'askRem': 'Reminder भेजूँ?', 'askTone': 'कौन सा tone? gentle, firm या final?',
            'askSend': 'ऐसे भेज दूँ?', 'sent': 'भेज दिया।', 'reply': 'सोमवार को pay कर दूँगा।',
            'ack': lambda b, d: f'{b} ने {d} बोला। उस दिन शाम को याद दिलाऊँगा।',
            'confirm': lambda d, l: f"{d['buyer']}, {inr(d['amount'])} रुपये, {(d['reason'] + ', ') if d['reason'] else ''}{fmt_date(d['date'], l)}. Save करूँ?"},
-    'en': {'yes': 'Yes', 'no': 'No', 'greet': 'Hello. Do you want to add a new due, or see your dues?', 'addHelp': 'Say it like: Ramesh Traders owes me 40000 for cloth, promised Friday.', 'again': 'Okay, please say the whole thing again.', 'nudge': 'Go ahead, I am listening.',
+    'en': {'yes': 'Yes', 'no': 'No', 'greet': 'Hello. Do you want to add a new due, or see your dues?', 'addHelp': 'Go ahead: who, how much, and by when?', 'hintAdd': 'Like: “Ramesh Traders owes me 40000 for cloth, promised 20 December.”', 'hintAmount': 'Like: 40000 or forty thousand', 'hintBuyer': 'Like: Ramesh Traders',
+           'hintReason': 'Like: cloth, packaging, parts', 'hintDate': 'Like: 20 December, Friday, tomorrow, in 7 days',
+           'helpAmount': 'I did not catch the amount. Say it like 40000 or forty thousand.', 'helpDate': 'I did not catch the date. Say it like 20 December, Friday, or in 7 days.', 'helpReason': 'I did not catch what it is for. Say it like cloth.',
+           'giveup': 'Okay. Tap the mic and speak, I will carry on from here.', 'again': 'Okay, please say the whole thing again.', 'nudge': 'Go ahead, I am listening.',
            'unclear': 'I could not hear that clearly. Please say it again.', 'quiet': 'I did not hear anything. Tap the mic to try again.', 'askAmount': 'How much is pending?',
            'askBuyer': 'Who owes you?', 'askReason': 'What is this for?', 'askDate': 'By when did they promise to pay?', 'askDateAmb': 'Today, or next week?', 'saved': 'Saved.', 'askRem': 'Send a reminder?',
            'askTone': 'Which tone? Gentle, firm or final?', 'askSend': 'Send it like this?', 'sent': 'Sent.', 'reply': 'I will pay on Monday.',
@@ -169,8 +421,8 @@ FREE = {'greet', 'ask_amount', 'ask_buyer', 'ask_reason', 'ask_date'}  # free-sp
 
 def seed_dues():  # sample data so the dues list is never empty in the demo
     n = datetime.now()
-    return [{'buyer': 'Suresh Textiles', 'alias': 'सुरेश टेक्सटाइल्स', 'amount': 25000, 'reason': 'cloth', 'date': add_days(n, -4), 'sample': True},
-            {'buyer': 'Lakshmi Packaging', 'alias': 'लक्ष्मी पैकेजिंग', 'amount': 8000, 'reason': 'packaging', 'date': add_days(n, -1), 'sample': True},
+    return [{'buyer': 'Ramesh Textiles', 'alias': 'सुरेश टेक्सटाइल्स', 'amount': 25000, 'reason': 'cloth', 'date': add_days(n, -4), 'sample': True},
+            {'buyer': 'Vignesh Packaging', 'alias': 'लक्ष्मी पैकेजिंग', 'amount': 8000, 'reason': 'packaging', 'date': add_days(n, -1), 'sample': True},
             {'buyer': 'Kumar Auto Parts', 'alias': 'कुमार ऑटो पार्ट्स', 'amount': 12500, 'reason': 'parts', 'date': add_days(n, 2), 'sample': True}]
 
 QUERY = re.compile(r'\b(who|show|list|summary|pending|overdue|promises?|amounts?|how much|what)\b|दिखा|बताओ|बताइए|बताएं|किस|कितन|बकाया|पेंडिंग|वादे|सारे|सभी|कुल|\ball\b|\btotal\b')
@@ -212,21 +464,36 @@ def suggest(s, lang):  # who to chase first: biggest amount x days late
         else f"Remind {x['buyer']} first. {inr(x['amount'])} rupees, {days} days late. A {tone} reminder fits."
     return view(s, lang, [line], done=True)
 
-def find_buyer(s, t):  # match by first word of the English or Hindi name
+def find_buyer(s, t):  # match the English or Hindi name; tolerates spelling mistakes ("laxmi packaging" -> Lakshmi Packaging)
+    toks = [w for w in re.split(r'[\s,।.?!]+', t) if w]
     for x in s['dues']:
         for n in (x['buyer'], x.get('alias', '')):
-            w = norm(n).split()[0] if n else ''
-            if len(w) >= 3 and w in t:
+            nn = norm(n) if n else ''
+            words = nn.split()
+            if not words:
+                continue
+            if len(words[0]) >= 3 and (words[0] in t or close(words[0], toks, 0.8, 3)):
+                return x
+            k = len(words)
+            if k > 1 and any(difflib.SequenceMatcher(None, ' '.join(toks[i:i + k]), nn).ratio() >= 0.78 for i in range(len(toks) - k + 1)):
                 return x
     return None
+
+ADD_WORDS = ['add', 'new', 'create', 'entry']
+ADD_RE = re.compile(r'\badd\b|\bnew\b|नया|नई|नये|जोड|दर्ज|एंट्री|एन्ट्री|ऐड|एड|न्यू|क्रिएट')
+
+def wants_add(t):
+    return bool(ADD_RE.search(t)) or any(close(w, ADD_WORDS, 0.75, 2) for w in re.split(r'[\s,।.?!]+', t) if w)
+
+RESTART = re.compile(r'start over|restart|cancel|reset|शुरू से|फिर से शुरू|दोबारा शुरू|रद्द|कैंसल|रीस्टार्ट')
 
 def route(s, lang, text):  # questions at the start screen; None means it is a new due
     t = norm(text)
     if SUGGEST.search(t):
         return suggest(s, lang)
-    if re.search(r'\badd\b|\bnew\b|नया|जोड', t):
+    if wants_add(t):
         s['due'] = {}
-        return view(s, lang, [S[lang]['addHelp']])
+        return view(s, lang, [S[lang]['addHelp']], hint=S[lang]['hintAdd'])
     x = find_buyer(s, t)
     if x:  # only this buyer's information
         s['only'], s['due'] = x['buyer'], dict(x)
@@ -243,6 +510,19 @@ def chips(s, lang):
     if top:
         out.append(f'{top} दिखाओ' if hi else f'Show {top}')
     return out + ['पहले किसे reminder भेजूँ?' if hi else 'Who should I remind first?', 'नया due जोड़ो' if hi else 'Add a new due']
+
+def step_chips(s, lang):
+    hi, st = lang == 'hi', s['step']
+    if st == 'greet':
+        return chips(s, lang)
+    out = []
+    if st == 'ask_date':  # one tap instead of speaking, when the date is a simple one
+        out += ['कल', 'परसों', '7 दिन बाद', 'अगले सोमवार', 'महीने के अंत'] if hi else ['Tomorrow', 'In 7 days', 'Next Monday', 'End of month']
+    if st in FREE:
+        out.append('शुरू से करें' if hi else 'Start over')
+    return out
+
+HINT_KEY = {'ask_amount': 'hintAmount', 'ask_buyer': 'hintBuyer', 'ask_reason': 'hintReason', 'ask_date': 'hintDate'}
 
 def new_session(dues=None):
     return {'step': 'greet', 'due': {}, 'fails': 0, 'quiet': 0, 'retry': False, 'rem': None, 'last': None, 'seen': time.time(),
@@ -271,8 +551,10 @@ def view(s, lang, say, **extra):
     dues = [{'buyer': x['buyer'], 'amount': x['amount'], 'reason': x.get('reason'), 'date': fmt_date(x['date'], lang), 'replied': x.get('replied', False),
              'overdue': x['date'].date() < today, 'late': max(0, (today - x['date'].date()).days), 'sample': x.get('sample', False)}
             for x in s['dues'] if s.get('only') in (None, x['buyer'])]
-    return dict(say=say, step=s['step'], opts=opts, draft=draft, reminder=s['rem'], dues=dues, stats=stats(s),
-                chips=chips(s, lang) if s['step'] == 'greet' else [], minWords=1 if s['step'] == 'greet' else 0, **extra)
+    out = dict(say=say, step=s['step'], opts=opts, draft=draft, reminder=s['rem'], dues=dues, stats=stats(s), hint=L.get(HINT_KEY.get(s['step'], ''), ''),
+               chips=step_chips(s, lang), minWords=1 if s['step'] == 'greet' else 0)
+    out.update(extra)
+    return out
 
 def advance(s, lang):
     d = s['due']
@@ -280,19 +562,28 @@ def advance(s, lang):
     s['step'] = 'ask_amount' if not d.get('amount') else 'ask_buyer' if not d.get('buyer') else 'ask_reason' if not d.get('reason') else 'ask_date' if not d.get('date') else 'confirm'
     return view(s, lang, [prompt(s, lang)])
 
-def miss(s, lang):  # heard something, could not use it
+HELP_KEY = {'ask_amount': 'helpAmount', 'ask_date': 'helpDate', 'ask_reason': 'helpReason'}
+
+def miss(s, lang, understood_nothing=False):
+    """Nothing usable. understood_nothing=True means we DID hear words but they were not an amount/date/etc."""
     L = S[lang]
     s['fails'] += 1
-    if s['fails'] >= 2 and s['step'] in FREE:  # too many misses: back to home
-        s['step'] = 'greet'
-        return view(s, lang, [L['quiet']], end=True)
-    if s['fails'] >= 2:  # slower repeat; Yes/No buttons are on screen
+    if s['fails'] >= 3 and s['step'] in FREE:  # stop listening, but keep the draft: the next tap carries on from this question
+        s['fails'] = 0
+        return view(s, lang, [L['giveup']], end=True)
+    if s['fails'] >= 2 and s['step'] not in FREE:  # slower repeat; Yes/No buttons are on screen
         return view(s, lang, [L['unclear'], prompt(s, lang)], slow=True)
-    return view(s, lang, [L['unclear']])
+    key = HELP_KEY.get(s['step']) if understood_nothing else None
+    return view(s, lang, [L[key] if key else L['unclear']])
 
 # ---------- conversation engine (pure Python, no network, runs in microseconds) ----------
+RESUME = {'ask_amount', 'ask_buyer', 'ask_reason', 'ask_date', 'confirm', 'ask_rem', 'ask_tone', 'ask_send'}
+
 def start(sid, lang):
     old = SESSIONS.get(sid)
+    if old and old['step'] in RESUME and old.get('due'):  # an entry was in progress: continue it, do not lose what was already said
+        old.update(fails=0, quiet=0, seen=time.time())
+        return view(old, lang, [prompt(old, lang)], resumed=True)
     s = SESSIONS[sid] = new_session(old['dues'] if old else None)
     return view(s, lang, [S[lang]['greet']])
 
@@ -312,30 +603,40 @@ def turn(j):
     ev, text, st = j.get('event'), (j.get('text') or '').strip(), s['step']
     if ev == 'silence':
         s['quiet'] += 1
-        if s['quiet'] >= 2:  # silent twice: back to home
-            s['step'] = 'greet'
+        if s['quiet'] >= 2:  # silent twice: stop listening but keep the place, the next tap carries on
+            s['quiet'] = 0
             return view(s, lang, [L['quiet']], end=True)
         return view(s, lang, [L['nudge']])
     if ev == 'unclear' or not text:
         return miss(s, lang)
+    s['quiet'] = 0
+    if st in FREE and st != 'greet' and len(text.split()) <= 4 and RESTART.search(norm(text)):  # "start over" at any question
+        s.update(step='greet', retry=True, due={}, fails=0)
+        return view(s, lang, [prompt(s, lang)])
     if st == 'greet' and parse_amount(text) is None:
         r = route(s, lang, text)
         if r is not None:
             return r
     d = s['due']
     if st == 'greet':
-        s['due'], s['retry'], s['only'] = parse_due(text), False, None
+        due = parse_due(text)
+        if due['buyer']:
+            due['buyer'] = canon_buyer(due['buyer'], s['dues'])  # fixes spelling: "suresh textile" -> Suresh Textiles
+        s['due'], s['retry'], s['only'] = due, False, None
     elif st == 'ask_amount':
         d['amount'] = parse_amount(text)
-        if not d['amount']: return miss(s, lang)  # never guess an amount
+        if not d['amount']: return miss(s, lang, True)  # never guess an amount
     elif st == 'ask_buyer':
-        d['buyer'] = text
+        d['buyer'] = canon_buyer(text, s['dues'])
     elif st == 'ask_reason':
         d['reason'] = clean_reason(text) or None
-        if not d['reason']: return miss(s, lang)
+        if not d['reason']: return miss(s, lang, True)
     elif st == 'ask_date':
-        r = parse_date(text)
-        if not isinstance(r, datetime): return miss(s, lang)
+        r = parse_date(text, bare_day=True)  # any date: 20 December, 20/12, Friday, tomorrow, in 7 days, बीस दिसंबर ...
+        if r == 'ambiguous':  # "Friday" said on a Friday: ask which one instead of failing
+            d['amb'] = True
+            return view(s, lang, [L['askDateAmb']])
+        if not isinstance(r, datetime): return miss(s, lang, True)
         d['date'], d['amb'] = r, False
     elif st == 'confirm':
         a = parse_yes_no(text)
@@ -394,7 +695,7 @@ def finish(v, lang):
 def static_prompts():
     out = []
     for lang, table in S.items():
-        out += [(v, lang) for v in table.values() if isinstance(v, str) and len(v) > 4 and v not in (table['yes'], table['no'])]
+        out += [(v, lang) for k, v in table.items() if isinstance(v, str) and len(v) > 4 and not k.startswith('hint') and v not in (table['yes'], table['no'])]
     return out
 
 def keyterms(s):  # names and words the speech model should listen for

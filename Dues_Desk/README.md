@@ -41,6 +41,12 @@ Open http://localhost:3000.
 
 Open the browser console (F12) to see the timing of each spoken turn, or hover the "Sarvam voice" badge.
 
+## Dates, spelling and "add new due" (v2)
+- **Any date works:** 20 November, 20th of Dec, December 20 2026, 20/12, 20-12-2026, 20 दिसंबर, बीस दिसंबर, Friday, tomorrow, परसों, in 7 days, 3 दिन बाद, next week, end of month, "the 20th". Dates in the past are accepted too.
+- **Spelling and mis-hearing are corrected:** "Decmber", "fryday", "gentel", "yess", "suresh textile" -> Suresh Textiles. A date can never be mistaken for an amount.
+- **Add new due is faster:** the app now answers with one short prompt (the example sentence is shown on screen, not read out), listens the moment it stops talking, and waits longer (1.2 s) for a full sentence.
+- **Nothing is lost:** if a step fails, the message says what is missing ("I did not catch the date. Say it like 20 December...") and your draft is kept; tap the mic to continue from that question. One-tap date chips and a "Start over" chip appear on screen.
+
 ## Settings (all optional, in `.env`)
 See `.env.example`. You can change the voice (`SARVAM_TTS_SPEAKER`), speed (`SARVAM_TTS_PACE`) and models.
 
