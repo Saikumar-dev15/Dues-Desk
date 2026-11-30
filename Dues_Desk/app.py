@@ -1,17 +1,36 @@
-"""Dues Desk (Python). FastAPI owns ALL conversation logic: parsing, state, reminders.
-The browser is a thin voice terminal (mic + speaker). No API keys, no database."""
+"""Dues Desk (Python / FastAPI).
+
+FastAPI owns ALL conversation logic: parsing, state, reminders.
+Voice is powered by Sarvam AI (speech-to-text + text-to-speech) through sarvam.py.
+If no SARVAM_API_KEY is set (or Sarvam is unreachable) the browser's own voice is used instead.
+"""
+import asyncio
+import logging
+import os
 import re
+import time
 import unicodedata
+from collections import OrderedDict
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse, HTMLResponse
+from dotenv import load_dotenv
+from fastapi import FastAPI, File, Form, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 BASE = Path(__file__).parent
-app = FastAPI(title='Dues Desk')
+load_dotenv(BASE / '.env')
+logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(name)s: %(message)s')
+log = logging.getLogger('dues-desk')
+
+from sarvam import Sarvam, SarvamError, tts_text  # noqa: E402  (after load_dotenv so the key is visible)
+
+sarvam = Sarvam(BASE / '.cache' / 'tts')
 SESSIONS = {}  # sid -> conversation state (in memory)
+SPOKEN = OrderedDict()  # sentences this server produced; /api/tts only speaks these (stops anyone burning your credits)
+
 
 # ---------- parsing (Hindi / English / Hinglish, rule-based) ----------
 def norm(s):
@@ -226,7 +245,8 @@ def chips(s, lang):
     return out + ['पहले किसे reminder भेजूँ?' if hi else 'Who should I remind first?', 'नया due जोड़ो' if hi else 'Add a new due']
 
 def new_session(dues=None):
-    return {'step': 'greet', 'due': {}, 'fails': 0, 'quiet': 0, 'retry': False, 'rem': None, 'dues': dues if dues is not None else seed_dues()}
+    return {'step': 'greet', 'due': {}, 'fails': 0, 'quiet': 0, 'retry': False, 'rem': None, 'last': None, 'seen': time.time(),
+            'dues': dues if dues is not None else seed_dues()}
 
 def prompt(s, lang):
     L, d, st = S[lang], s['due'], s['step']
@@ -238,13 +258,21 @@ def prompt(s, lang):
         return L['again'] if s['retry'] else L['greet']
     return L[{'ask_amount': 'askAmount', 'ask_buyer': 'askBuyer', 'ask_reason': 'askReason', 'ask_rem': 'askRem', 'ask_tone': 'askTone', 'ask_send': 'askSend'}[st]]
 
+def stats(s):  # numbers for the dashboard strip: always about ALL dues
+    today = datetime.now().date()
+    return {'total': sum(x['amount'] for x in s['dues']), 'count': len(s['dues']), 'overdue': sum(1 for x in s['dues'] if x['date'].date() < today)}
+
 def view(s, lang, say, **extra):
     d, L = s['due'], S[lang]
+    today = datetime.now().date()
     yn = [{'label': L['yes'], 'value': 'yes'}, {'label': L['no'], 'value': 'no'}]
     opts = {'confirm': yn, 'ask_rem': yn, 'ask_send': yn, 'ask_tone': [{'label': t, 'value': t} for t in ('gentle', 'firm', 'final')]}.get(s['step'], [])
     draft = {k: d.get(k) for k in ('buyer', 'amount', 'reason')} | {'date': fmt_date(d['date'], lang) if d.get('date') else None} if any(d.get(k) for k in ('buyer', 'amount', 'reason', 'date')) else None
-    dues = [{'buyer': x['buyer'], 'amount': x['amount'], 'date': fmt_date(x['date'], lang), 'replied': x.get('replied', False), 'overdue': x['date'].date() < datetime.now().date(), 'sample': x.get('sample', False)} for x in s['dues'] if s.get('only') in (None, x['buyer'])]
-    return dict(say=say, step=s['step'], opts=opts, draft=draft, reminder=s['rem'], dues=dues, chips=chips(s, lang) if s['step'] == 'greet' else [], minWords=1 if s['step'] == 'greet' else 0, **extra)
+    dues = [{'buyer': x['buyer'], 'amount': x['amount'], 'reason': x.get('reason'), 'date': fmt_date(x['date'], lang), 'replied': x.get('replied', False),
+             'overdue': x['date'].date() < today, 'late': max(0, (today - x['date'].date()).days), 'sample': x.get('sample', False)}
+            for x in s['dues'] if s.get('only') in (None, x['buyer'])]
+    return dict(say=say, step=s['step'], opts=opts, draft=draft, reminder=s['rem'], dues=dues, stats=stats(s),
+                chips=chips(s, lang) if s['step'] == 'greet' else [], minWords=1 if s['step'] == 'greet' else 0, **extra)
 
 def advance(s, lang):
     d = s['due']
@@ -262,16 +290,25 @@ def miss(s, lang):  # heard something, could not use it
         return view(s, lang, [L['unclear'], prompt(s, lang)], slow=True)
     return view(s, lang, [L['unclear']])
 
-@app.post('/api/start')
-def api_start(j: dict):
-    old = SESSIONS.get(j['sid'])
-    s = SESSIONS[j['sid']] = new_session(old['dues'] if old else None)
-    return view(s, j['lang'], [S[j['lang']]['greet']])
+# ---------- conversation engine (pure Python, no network, runs in microseconds) ----------
+def start(sid, lang):
+    old = SESSIONS.get(sid)
+    s = SESSIONS[sid] = new_session(old['dues'] if old else None)
+    return view(s, lang, [S[lang]['greet']])
 
-@app.post('/api/turn')
-def api_turn(j: dict):
+def get_session(sid):
+    s = SESSIONS.get(sid)
+    if s is None:
+        if len(SESSIONS) > 500:  # keep memory bounded: drop the 100 least recently used sessions
+            for k in sorted(SESSIONS, key=lambda k: SESSIONS[k]['seen'])[:100]:
+                del SESSIONS[k]
+        s = SESSIONS[sid] = new_session()
+    s['seen'] = time.time()
+    return s
+
+def turn(j):
     lang, L = j['lang'], S[j['lang']]
-    s = SESSIONS.setdefault(j['sid'], new_session())
+    s = get_session(j['sid'])
     ev, text, st = j.get('event'), (j.get('text') or '').strip(), s['step']
     if ev == 'silence':
         s['quiet'] += 1
@@ -307,6 +344,7 @@ def api_turn(j: dict):
             s.update(step='greet', retry=True, due={}, fails=0)
             return view(s, lang, [prompt(s, lang)])
         s['dues'].insert(0, dict(d))
+        s['last'] = s['dues'][0]  # the simulated buyer reply must update THIS due, not whatever is first
         s.update(step='ask_rem', fails=0)
         return view(s, lang, [L['saved'], prompt(s, lang)])
     elif st == 'ask_rem':
@@ -328,32 +366,120 @@ def api_turn(j: dict):
         return view(s, lang, [L['sent']] if a == 'yes' else [], done=True)
     return advance(s, lang)
 
-@app.post('/api/reply')
-def api_reply(j: dict):  # step 4: simulated buyer voice reply -> promise date updated
+def reply(j):  # simulated buyer voice reply -> promise date updated
     lang, L = j['lang'], S[j['lang']]
     s = SESSIONS.get(j['sid'])
     if not s or not s['dues']:
         return dict(say=[])
     date = parse_date(L['reply'], next_if_ambiguous=True)
-    d = s['dues'][0]
+    d = s.get('last') or s['dues'][0]
     d['date'], d['replied'] = date, True
     return view(s, lang, [L['reply'], L['ack'](d['buyer'], fmt_date(date, lang))], who=['buyer', 'app'])
 
-def find_index():  # look for index.html anywhere under the app folder (Linux is case-sensitive, Windows is not)
-    for f in BASE.rglob('index.html'):
-        if not {'.venv', 'node_modules'} & set(f.parts):
-            return f
-    return None
+# ---------- Sarvam plumbing ----------
+def finish(v, lang):
+    """Remember what we are about to say (so /api/tts may speak it) and start synthesising it right now."""
+    lines = list(v.get('say') or [])
+    if v.get('reminder'):
+        lines.append(v['reminder']['text'])
+    for line in lines:
+        SPOKEN[(lang, tts_text(line, lang))] = 1
+        SPOKEN.move_to_end((lang, tts_text(line, lang)))
+        sarvam.prefetch(line, lang)
+    while len(SPOKEN) > 3000:
+        SPOKEN.popitem(last=False)
+    v['engine'] = 'sarvam' if sarvam.enabled else 'browser'
+    return v
+
+def static_prompts():
+    out = []
+    for lang, table in S.items():
+        out += [(v, lang) for v in table.values() if isinstance(v, str) and len(v) > 4 and v not in (table['yes'], table['no'])]
+    return out
+
+def keyterms(s):  # names and words the speech model should listen for
+    base = ['gentle', 'firm', 'final', 'reminder', 'Dues Desk']
+    return [x['buyer'] for x in s['dues']][:20] + [x['alias'] for x in s['dues'] if x.get('alias')][:10] + base
+
+@asynccontextmanager
+async def lifespan(_):
+    await sarvam.start()
+    if sarvam.enabled:
+        task = asyncio.create_task(sarvam.warm(static_prompts()))
+        task.add_done_callback(lambda t: t.cancelled() or t.exception())
+    else:
+        log.warning('No SARVAM_API_KEY found: using the browser voice. Add the key to .env to enable Sarvam.')
+    yield
+    await sarvam.close()
+
+app = FastAPI(title='Dues Desk', lifespan=lifespan)
+
+@app.get('/api/config')
+def api_config():
+    return {'sarvam': sarvam.enabled, 'reason': sarvam.disabled_reason}
+
+@app.post('/api/start')
+async def api_start(j: dict):
+    return finish(start(j['sid'], j['lang']), j['lang'])
+
+@app.post('/api/turn')
+async def api_turn(j: dict):
+    return finish(turn(j), j['lang'])
+
+@app.post('/api/reply')
+async def api_reply(j: dict):
+    return finish(reply(j), j['lang'])
+
+@app.post('/api/voice')
+async def api_voice(sid: str = Form(...), lang: str = Form('hi'), file: UploadFile = File(...)):
+    """One round trip per spoken turn: audio in -> Sarvam speech-to-text -> conversation engine -> reply out."""
+    lang = lang if lang in S else 'hi'
+    if not sarvam.enabled:
+        return JSONResponse({'error': 'sarvam_disabled', 'reason': sarvam.disabled_reason}, status_code=503)
+    audio = await file.read()
+    if not audio or len(audio) > 4_000_000:
+        return JSONResponse({'error': 'bad_audio'}, status_code=400)
+    t0 = time.perf_counter()
+    s = get_session(sid)
+    try:
+        heard = (await sarvam.transcribe(audio, lang, keyterms(s), file.filename, file.content_type))['text']
+        err = None
+    except SarvamError as e:
+        log.warning('speech-to-text failed: %s', e)
+        heard, err = '', e
+    stt_ms = round((time.perf_counter() - t0) * 1000)
+    v = turn({'sid': sid, 'lang': lang, 'text': heard} if heard else {'sid': sid, 'lang': lang, 'event': 'unclear'})
+    v.update(heard=heard, ms=stt_ms)
+    if err is not None:
+        v['warn'] = 'invalid_key' if err.status in (401, 403) else 'stt_failed'
+    return finish(v, lang)
+
+@app.get('/api/tts')
+async def api_tts(text: str, lang: str = 'hi'):
+    """Speech for one sentence. Cached by Sarvam client AND by the browser (Cache-Control)."""
+    lang = lang if lang in S else 'hi'
+    if not sarvam.enabled:
+        return JSONResponse({'error': 'sarvam_disabled'}, status_code=503)
+    if (lang, tts_text(text, lang)) not in SPOKEN:
+        return JSONResponse({'error': 'not_allowed'}, status_code=403)
+    try:
+        audio = await sarvam.speak(text, lang)
+    except SarvamError as e:
+        log.warning('text-to-speech failed: %s', e)
+        return JSONResponse({'error': 'tts_failed'}, status_code=502)
+    return Response(audio, media_type=sarvam.mime, headers={'Cache-Control': 'private, max-age=86400'})
+
+# ---------- pages ----------
+INDEX = BASE / 'templates' / 'index.html'  # fixed path: the old code searched the whole folder tree (including .venv) on every page load
 
 @app.get('/')
 def index():
-    f = find_index()
-    if f is None:
+    if not INDEX.exists():
         return HTMLResponse('<h1>index.html not found</h1><p>Put index.html in a folder named templates, next to app.py.</p>', status_code=500)
-    return FileResponse(f)
+    return FileResponse(INDEX, headers={'Cache-Control': 'no-cache'})
 
 app.mount('/static', StaticFiles(directory=BASE / 'static'), name='static')
 
 if __name__ == '__main__':
     import uvicorn
-    uvicorn.run(app, port=5000)  # pass the app object so it works from any folder
+    uvicorn.run(app, host='0.0.0.0' if os.getenv('HOST_ALL') else '127.0.0.1', port=int(os.getenv('PORT', '5000')))

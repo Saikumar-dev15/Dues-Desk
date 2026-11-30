@@ -1,0 +1,50 @@
+# Dues Desk (Python / FastAPI + Sarvam AI voice)
+
+Voice-first receivables recovery for micro and small suppliers in India.
+Python (`app.py`) runs all the logic: parsing Hindi/English speech, the conversation state machine, reminder text and the simulated buyer reply.
+**Sarvam AI** (`sarvam.py`) provides the voice: speech-to-text (Saaras) and text-to-speech (Bulbul). The browser only records, plays and draws.
+
+**Core flow:** speak a due -> read back -> confirm yes/no -> save -> pick tone -> reminder preview -> confirm -> sent -> simulated buyer reply updates the promise date.
+
+## Run
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env        # Windows: copy .env.example .env   then paste your SARVAM_API_KEY inside
+python app.py               # or: uvicorn app:app --port 5000 --reload
+```
+Open http://localhost:5000 and allow the microphone (works on `localhost` or HTTPS only).
+Without a key the app still works using the browser's own voice (Chrome only) and the header badge says "Browser voice".
+With a key the badge says "Sarvam voice".
+
+## Docker
+```bash
+docker compose up --build     # reads SARVAM_API_KEY from .env at run time; the key is not baked into the image
+```
+Open http://localhost:3000.
+
+## Files
+- `app.py` parsing, state machine, API: `/api/start`, `/api/turn`, `/api/voice` (audio in), `/api/tts` (audio out), `/api/reply`, `/api/config`
+- `sarvam.py` Sarvam client: retries, keep-alive connection, memory + disk cache, background warm-up
+- `templates/index.html`, `static/app.js`, `static/styles.css` the interface (mic capture, voice activity detection, rendering)
+- `.env.example` copy to `.env` and add your key. Never commit `.env`.
+
+## Why it is faster than before
+| Before | Now |
+|---|---|
+| Waited 1.6 s of silence (0.8 s for short answers) before accepting speech, plus 0.25 s pause and a new mic start every turn | Mic stays open all session; stops 0.6 s (yes/no) or 0.8 s after you finish; trailing silence trimmed before upload |
+| Hindi/English speech recognition ran in Chrome only, through Google | Sarvam Saaras (Indian accents, Hindi/English mixing), one request per turn: audio in, reply out |
+| Every sentence was spoken only after the previous one finished, with a device voice that is often missing for Hindi | All sentences are fetched in parallel, the first plays as soon as it is ready; static prompts are pre-generated and cached on disk, so most replies cost 0 ms and 0 credits |
+| Server searched the whole project folder (including `.venv`) for `index.html` on every page load | Fixed path |
+| Tapping Yes/No while the app was still talking was ignored | Tapping cuts the speech and moves on at once |
+| Google Font blocked first paint | Font loads without blocking |
+
+Open the browser console (F12) to see the timing of each spoken turn, or hover the "Sarvam voice" badge.
+
+## Settings (all optional, in `.env`)
+See `.env.example`. You can change the voice (`SARVAM_TTS_SPEAKER`), speed (`SARVAM_TTS_PACE`) and models.
+
+## Notes
+- Sarvam speech-to-text accepts clips up to 30 s; the app records at most 14 s per answer.
+- `/api/tts` only speaks sentences this server produced itself, so strangers cannot use your credits to synthesise arbitrary text. There is still no login: add authentication before putting this on the public internet.
+- Sessions and dues are kept in memory (no database), as before: restarting the server resets them.

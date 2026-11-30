@@ -1,0 +1,13 @@
+services:
+  dues-desk:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - path: .env        # your SARVAM_API_KEY lives here; it is NOT baked into the image
+        required: false
+    volumes:
+      - tts-cache:/app/.cache   # remembers generated voice prompts between restarts
+
+volumes:
+  tts-cache:
