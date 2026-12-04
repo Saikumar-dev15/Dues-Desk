@@ -26,7 +26,7 @@ Open http://localhost:3000.
 ## Files
 - `app.py` parsing, state machine, API: `/api/start`, `/api/turn`, `/api/voice` (audio in), `/api/tts` (audio out), `/api/reply`, `/api/config`
 - `sarvam.py` Sarvam client: retries, keep-alive connection, memory + disk cache, background warm-up
-- `templates/index.html`, `static/app.js`, `static/styles.css` the interface (mic capture, voice activity detection, rendering)
+- `frontend/` everything the browser loads (HTML, CSS, JS). See `frontend/README.md` for the 3D scene, Genie Scroll and Clip Path Reveal
 - `.env.example` copy to `.env` and add your key. Never commit `.env`.
 
 ## Why it is faster than before

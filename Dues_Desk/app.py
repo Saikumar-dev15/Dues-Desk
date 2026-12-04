@@ -20,6 +20,7 @@ logging.getLogger('httpx').setLevel(logging.WARNING)
 log = logging.getLogger('dues-desk')
 
 from sarvam import Sarvam, SarvamError, tts_text  # noqa: E402  (after load_dotenv so the key is visible)
+from dashboard import build as build_dashboard  # noqa: E402  (numbers for the dashboard page, see dashboard.py)
 
 sarvam = Sarvam(BASE / '.cache' / 'tts')
 SESSIONS = {}  # sid -> conversation state (in memory)
@@ -770,15 +771,39 @@ async def api_tts(text: str, lang: str = 'hi'):
     return Response(audio, media_type=sarvam.mime, headers={'Cache-Control': 'private, max-age=86400'})
 
 # ---------- pages ----------
-INDEX = BASE / 'templates' / 'index.html'  # fixed path: the old code searched the whole folder tree (including .venv) on every page load
+FRONTEND = BASE / 'frontend'  # every browser file (HTML, CSS, JS) lives in this one folder
+INDEX = FRONTEND / 'index.html'  # fixed path: the old code searched the whole folder tree (including .venv) on every page load
 
-@app.get('/')
-def index():
-    if not INDEX.exists():
-        return HTMLResponse('<h1>index.html not found</h1><p>Put index.html in a folder named templates, next to app.py.</p>', status_code=500)
-    return FileResponse(INDEX, headers={'Cache-Control': 'no-cache'})
+DASHBOARD = FRONTEND / 'dashboard' / 'index.html'
 
-app.mount('/static', StaticFiles(directory=BASE / 'static'), name='static')
+def page(path):
+    if not path.exists():
+        return HTMLResponse(f'<h1>{path.name} not found</h1><p>Expected at {path}. Keep the frontend folder next to app.py.</p>', status_code=500)
+    return FileResponse(path, headers={'Cache-Control': 'no-cache'})
+
+@app.get('/')  # home = the dashboard (totals, who owes what, where buyers pay)
+def home():
+    return page(DASHBOARD)
+
+@app.get('/dashboard')  # same page, kept so old links keep working
+def dashboard_page():
+    return page(DASHBOARD)
+
+@app.get('/voice')  # the voice assistant: add dues and send reminders by speaking
+def voice_page():
+    return page(INDEX)
+
+@app.get('/api/dashboard')
+def api_dashboard(sid: str):  # read-only: the dashboard shows the same dues the voice page keeps for this session id
+    return build_dashboard(get_session(sid)['dues'])
+
+class FreshStatic(StaticFiles):
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers['Cache-Control'] = 'no-cache'  # browser re-checks every time (cheap 304 if unchanged), so edited CSS/JS show up on a normal refresh
+        return r
+
+app.mount('/static', FreshStatic(directory=FRONTEND), name='static')  # /static/css/..., /static/js/... map to frontend/css, frontend/js
 
 if __name__ == '__main__':
     import uvicorn

@@ -1,3 +1,4 @@
+// Dues Desk voice terminal (frontend/js/app.js). Visual effects live in js/fx/: this file only marks elements (data-reveal, data-genie) and they animate themselves.
 // Dues Desk voice terminal. Python (app.py) decides what happens next; the browser only listens, speaks and draws.
 // Two voice engines: "sarvam" (Sarvam AI speech-to-text + text-to-speech, via the server) and "browser" (Web Speech API fallback).
 'use strict';
@@ -247,11 +248,20 @@ async function hearBrowser(minWords) {
 // ---------- drawing ----------
 const CHECK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 const SPEAKER = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>';
+// Marks an element for Clip Path Reveal (js/fx/clip-reveal.js plays it as soon as it is inserted). `quiet` mutes it during the language switch.
+let quiet = false;
+const rv = (kind, delay = 0, from = '') => (quiet ? '' : ` data-reveal="${kind}"${delay ? ` data-reveal-delay="${delay}"` : ''}${from ? ` data-reveal-from="${from}"` : ''}`);
+// draw() rebuilds the whole panel on every turn, so we remember what was already on screen: only NEW things get revealed.
+const seen = new Set();
+let prevDraft = {}, prevStats = null;
 function draw(res) {
   const U = UI[lang]; last = res;
   if (res.stats) {
-    const s = res.stats;
-    $('#stats').innerHTML = `<div><dt>${U.pending}</dt><dd class="money">${inr(s.total)}</dd></div><div><dt>${U.count}</dt><dd>${s.count}</dd></div><div><dt>${U.overdue}</dt><dd class="${s.overdue ? 'bad' : ''}">${s.overdue}</dd></div>`;
+    const s = res.stats, p = prevStats, first = !p;
+    // first load: the three totals rise one after another. later: only a number that changed wipes in.
+    const dd = (k, cls, v, i) => `<dd class="${cls}"${first ? rv('rise', 120 + i * 90) : p[k] !== s[k] ? rv('wipe') : ''}>${v}</dd>`;
+    $('#stats').innerHTML = `<div><dt>${U.pending}</dt>${dd('total', 'money', inr(s.total), 0)}</div><div><dt>${U.count}</dt>${dd('count', '', s.count, 1)}</div><div><dt>${U.overdue}</dt>${dd('overdue', s.overdue ? 'bad' : '', s.overdue, 2)}</div>`;
+    prevStats = { ...s };
   }
   const tip = $('#tip'); tip.textContent = res.hint || ''; tip.hidden = !res.hint;
   $('#opts').innerHTML = (res.opts || []).map((o) => `<button data-v="${esc(o.label)}">${esc(o.label)}</button>`).join('');
@@ -259,11 +269,23 @@ function draw(res) {
   const d = res.draft, r = res.reminder; let h = '';
   if (d) {
     const rows = [['buyer', d.buyer], ['amount', d.amount ? inr(d.amount) : ''], ['reason', d.reason], ['date', d.date]], got = rows.filter((x) => x[1]).length;
-    h += `<section class="entry"><h3>${U.entry}<small>${got}/4</small></h3><ul>${rows.map(([k, v]) => `<li class="${v ? 'ok' : ''}"><span class="tick">${CHECK}</span><span class="k">${U[k]}</span><span class="v ${k === 'amount' && v ? 'money' : ''}">${esc(v) || '—'}</span></li>`).join('')}</ul></section>`;
+    // a field that has just been filled: its tick opens as a circle and its value wipes in, like writing it into the khata
+    h += `<section class="entry"><h3>${U.entry}<small>${got}/4</small></h3><ul>${rows.map(([k, v]) => { const fresh = v && prevDraft[k] !== v; return `<li class="${v ? 'ok' : ''}"><span class="tick"${fresh ? rv('circle') : ''}>${CHECK}</span><span class="k">${U[k]}</span><span class="v ${k === 'amount' && v ? 'money' : ''}"${fresh ? rv('wipe', 90) : ''}>${esc(v) || '—'}</span></li>`; }).join('')}</ul></section>`;
+    prevDraft = Object.fromEntries(rows);
+  } else prevDraft = {};
+  if (r) {
+    const rk = r.tone + '|' + r.text, sk = rk + '|sent|' + r.sentAt, freshMsg = !seen.has(rk), freshSent = r.sentAt && !seen.has(sk);
+    seen.add(rk); if (r.sentAt) seen.add(sk);
+    // the reminder opens as a circle from its bottom-right corner, where a chat bubble's tail is
+    h += `<section class="rem"><div class="msg"${freshMsg ? rv('circle', 0, '100% 100%') : ''}><span class="tone">${esc(r.tone)}</span><p>${esc(r.text)}</p><code>upi://pay?pa=demo@upi&amp;am=${r.amount}&amp;cu=INR</code></div><div class="row"><button class="btn" data-act="play">${SPEAKER}${U.play}</button>${r.sentAt ? `<span class="sent"${freshSent ? rv('wipe') : ''}>✓ ${U.sent} ${r.sentAt}</span>` : ''}${r.sentAt && !running ? `<button class="btn ghost" data-act="reply">${U.sim}</button>` : ''}</div></section>`;
   }
-  if (r) h += `<section class="rem"><div class="msg"><span class="tone">${esc(r.tone)}</span><p>${esc(r.text)}</p><code>upi://pay?pa=demo@upi&amp;am=${r.amount}&amp;cu=INR</code></div><div class="row"><button class="btn" data-act="play">${SPEAKER}${U.play}</button>${r.sentAt ? `<span class="sent">✓ ${U.sent} ${r.sentAt}</span>` : ''}${r.sentAt && !running ? `<button class="btn ghost" data-act="reply">${U.sim}</button>` : ''}</div></section>`;
-  const dues = res.dues || [];
-  h += `<section class="ledger"><h3>${U.dues}<small>${dues.length}</small></h3>` + (dues.length ? '<ol>' + dues.map((x) => `<li class="${x.overdue ? 'late' : ''}"><b>${esc(x.buyer)}</b><span class="amt money">${inr(x.amount)}</span><small><span>${esc(x.reason || '')}</span><span>${esc(x.date)}</span>${x.overdue ? `<span class="flag">${U.late(x.late || 1)}</span>` : ''}${x.replied && x.newPromise ? `<span class="ok">✓ ${U.promised}: ${esc(x.newPromise)}</span>` : ''}${x.sample ? `<span>${U.sample}</span>` : ''}</small></li>`).join('') + '</ol>' : `<p class="empty">${U.empty}</p>`) + '</section>';
+  const dues = res.dues || []; let fresh = 0;
+  // every ledger row is a 3D slip. data-genie + the .g wrapper let Genie Scroll squeeze it into the orb (js/fx/genie-scroll.js).
+  const row = (x) => {
+    const key = [x.buyer, x.amount, x.reason, x.date].join('|'), isNew = !seen.has(key); seen.add(key);
+    return `<li data-genie class="${x.overdue ? 'late' : ''}"><div class="g"><div class="slip"${isNew ? rv('wipe', 120 + 70 * fresh++) : ''}><b>${esc(x.buyer)}</b><span class="amt money">${inr(x.amount)}</span><small><span>${esc(x.reason || '')}</span><span>${esc(x.date)}</span>${x.overdue ? `<span class="flag">${U.late(x.late || 1)}</span>` : ''}${x.replied && x.newPromise ? `<span class="ok">✓ ${U.promised}: ${esc(x.newPromise)}</span>` : ''}${x.sample ? `<span>${U.sample}</span>` : ''}</small></div></div></li>`;
+  };
+  h += `<section class="ledger"><h3>${U.dues}<small>${dues.length}</small></h3>` + (dues.length ? '<ol>' + dues.map(row).join('') + '</ol>' : `<p class="empty">${U.empty}</p>`) + '</section>';
   $('#cards').innerHTML = h;
 }
 
@@ -358,7 +380,12 @@ $('#cards').onclick = async (e) => {
   }
   if (b.dataset.act === 'reply') { stop(); await replyAsBuyer(); draw(last); }
 };
-for (const l of ['hi', 'en']) $('#' + l).onclick = () => { if (l === lang) return; if (running) stop(); lang = l; applyLang(); setStatus('idle'); refresh(); };
+for (const l of ['hi', 'en']) $('#' + l).onclick = (e) => {
+  if (l === lang) return; if (running) stop();
+  // the new language opens as a circle growing out of the button (Clip Path Reveal via the View Transitions API). Per-item reveals are muted meanwhile.
+  const update = async () => { quiet = true; lang = l; applyLang(); setStatus('idle'); try { await refresh(); } finally { quiet = false; } };
+  if (window.ClipReveal) ClipReveal.circleTransition(e.currentTarget, update); else update();
+};
 const refresh = () => api('/api/start').then(draw);
 
 (async function boot() {

@@ -1,0 +1,23 @@
+/* effects.css: styles for the two motion techniques. The maths lives in js/fx/.
+
+   1. GENIE SCROLL      js/fx/genie-scroll.js  : ledger rows near the bottom squeeze into the mic orb, like a window into the macOS Dock.
+   2. CLIP PATH REVEAL  js/fx/clip-reveal.js   : things appear by opening a clip-path (wipe, rise, circle) instead of fading. */
+
+/* ---------- Genie Scroll ----------
+   Each ledger row is:  <li data-genie> <div class="g"> <div class="slip"> ... 
+   The <li> never moves (it is what we measure). The inner .g gets transform, clip-path and opacity from JS on every scroll frame. */
+[data-genie] > .g { transform-origin: 50% 50%; backface-visibility: hidden; }
+[data-genie].genie-on > .g { will-change: transform, clip-path, opacity; }
+
+/* ---------- Clip Path Reveal ----------
+   Nothing to style here on purpose: ClipReveal runs a Web Animation on clip-path and then hands the element back un-clipped,
+   so shadows and focus rings are never cut off afterwards. Mark an element with:
+     data-reveal="wipe | rise | circle"      which shape opens
+     data-reveal-delay="120"                 ms before it starts (use it to stagger)
+     data-reveal-from="100% 100%"            circle only: where the circle opens from
+   If JavaScript is off, the element is simply visible. */
+
+/* ---------- Language switch: a circle that grows out of the button (View Transitions API) ---------- */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
