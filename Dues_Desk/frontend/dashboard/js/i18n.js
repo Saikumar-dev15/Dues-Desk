@@ -61,5 +61,7 @@
     const k = p.n === 1 && d[key + '_one'] ? key + '_one' : key;
     return (d[k] ?? DICT.en[k] ?? key).replace(/\{(\w+)\}/g, (_, name) => p[name] ?? '');
   }
-  window.I18N = { t, get lang() { return lang; }, set lang(v) { lang = v === 'en' ? 'en' : 'hi'; } };
+  // other files (i18n-features.js) add their own words: I18N.add({ en: {...}, hi: {...} })
+  function add(more) { for (const l of ['en', 'hi']) Object.assign(DICT[l], more[l] || {}); }
+  window.I18N = { t, add, get lang() { return lang; }, set lang(v) { lang = v === 'en' ? 'en' : 'hi'; } };
 })();

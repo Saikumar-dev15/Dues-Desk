@@ -21,6 +21,7 @@ log = logging.getLogger('dues-desk')
 
 from sarvam import Sarvam, SarvamError, tts_text  # noqa: E402  (after load_dotenv so the key is visible)
 from dashboard import build as build_dashboard  # noqa: E402  (numbers for the dashboard page, see dashboard.py)
+import dashboard_extras  # noqa: E402  (Calendar, Messages and Invoices pages, see dashboard_extras.py)
 
 sarvam = Sarvam(BASE / '.cache' / 'tts')
 SESSIONS = {}  # sid -> conversation state (in memory)
@@ -587,6 +588,8 @@ def start(sid, lang):
         old.update(fails=0, quiet=0, seen=time.time())
         return view(old, lang, [prompt(old, lang)], resumed=True)
     s = SESSIONS[sid] = new_session(old['dues'] if old else None)
+    if old and 'ws' in old:  # calendar entries, chats, paid invoices belong to the owner, not to one voice conversation
+        s['ws'] = old['ws']
     return view(s, lang, [S[lang]['greet']])
 
 def get_session(sid):
@@ -647,7 +650,7 @@ def turn(j):
             s.update(step='greet', retry=True, due={}, fails=0)
             return view(s, lang, [prompt(s, lang)])
         # save exactly what the owner said in "New entry" (the promised date is never changed afterwards)
-        due = {'buyer': d['buyer'], 'amount': d['amount'], 'reason': d.get('reason'), 'date': d['date'], 'new_promise': None, 'replied': False}
+        due = {'buyer': d['buyer'], 'amount': d['amount'], 'reason': d.get('reason'), 'date': d['date'], 'new_promise': None, 'replied': False, 'created': datetime.now()}
         s['dues'].insert(0, due)
         s['last'] = due  # the simulated buyer reply is attached to THIS due only
         s.update(step='ask_rem', fails=0)
@@ -792,6 +795,20 @@ def dashboard_page():
 @app.get('/voice')  # the voice assistant: add dues and send reminders by speaking
 def voice_page():
     return page(INDEX)
+
+@app.get('/calendar')  # promised payment dates + your own reminders on one calendar
+def calendar_page():
+    return page(FRONTEND / 'dashboard' / 'calendar.html')
+
+@app.get('/messages')  # one chat per buyer
+def messages_page():
+    return page(FRONTEND / 'dashboard' / 'messages.html')
+
+@app.get('/invoices')  # one invoice per due: mark as paid, remind, download
+def invoices_page():
+    return page(FRONTEND / 'dashboard' / 'invoices.html')
+
+dashboard_extras.register(app, get_session, reminder_text)  # /api/calendar, /api/messages, /api/invoices
 
 @app.get('/api/dashboard')
 def api_dashboard(sid: str):  # read-only: the dashboard shows the same dues the voice page keeps for this session id

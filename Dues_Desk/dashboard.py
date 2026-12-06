@@ -4,7 +4,8 @@ build(dues) takes the same list of dues the voice assistant keeps (app.py: sessi
 for the dashboard page. It only READS the data. Nothing here changes a due.
 
 Only things that really exist are reported: pending, overdue, due soon, new promises, per-buyer totals.
-There is no "paid" status or stored bank detail in the app yet, so the dashboard does not invent either.
+A due marked as paid on the Invoices page leaves session['dues'] (see dashboard_extras.py), so it is no longer counted here.
+There is no stored bank detail in the app yet, so the dashboard does not invent one.
 """
 from datetime import datetime, timedelta
 

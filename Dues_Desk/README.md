@@ -29,6 +29,13 @@ Open http://localhost:3000.
 - `frontend/` everything the browser loads (HTML, CSS, JS). See `frontend/README.md` for the 3D scene, Genie Scroll and Clip Path Reveal
 - `.env.example` copy to `.env` and add your key. Never commit `.env`.
 
+## Calendar, Messages and Invoices (v3)
+Open them from the left rail or the top tabs of the dashboard: `/calendar`, `/messages`, `/invoices`.
+- **Calendar** every unpaid due appears on the date the buyer promised to pay (and on the new promise date after a buyer reply). Add your own bills and reminders; the bell in the header shows what is due today or overdue and reminds you on the day (browser notification if you allow it, only while Dues Desk is open in a tab).
+- **Messages** one chat per buyer plus a "Dues Desk" notifications chat. Text, emoji and files up to 1.5 MB. Chats are stored inside Dues Desk only: nothing reaches the buyer's phone until a WhatsApp / SMS provider is connected.
+- **Invoices** one invoice per due. *Mark as paid* moves it out of the dashboard totals and stamps it PAID (Undo is offered); *Remind* posts a reminder in that buyer's chat; *Download* opens a clean receipt in the print dialog, choose "Save as PDF". Invoice totals are tax-inclusive (`TAX_RATE` in `dashboard_extras.py`).
+- Code: `dashboard_extras.py` (API) and `frontend/dashboard/` (`calendar|messages|invoices.html`, `js/`, `css/features.css`). Like the dues, all of it lives in memory and resets when the server restarts.
+
 ## Why it is faster than before
 | Before | Now |
 |---|---|

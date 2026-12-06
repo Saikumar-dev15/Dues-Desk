@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="hi" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dues Desk · Messages</title>
+  <!-- set light/dark before first paint so the page never flashes the wrong theme -->
+  <script>try { var t = localStorage.getItem('dd_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap"></noscript>
+  <link rel="stylesheet" href="/static/dashboard/css/dashboard.css">
+  <link rel="stylesheet" href="/static/dashboard/css/features.css">
+</head>
+<body data-page="messages">
+<div class="shell">
+  <aside class="rail" id="rail" aria-label="Quick links"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="page-head"><div><h1 data-i18n="msg_title"></h1><p data-i18n="msg_sub"></p></div></section>
+    <section class="card msg-card" id="msgCard">
+      <aside class="chat-list" aria-label="Chats">
+        <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/></svg><input id="q" type="search" autocomplete="off" data-i18n-ph="msg_search" aria-label="Search chats"></label>
+        <div class="seg" role="group"><button id="fAll" aria-pressed="true" data-i18n="msg_all"></button><button id="fUnread" aria-pressed="false" data-i18n="msg_unread"></button></div>
+        <div class="chats" id="chats"></div>
+      </aside>
+      <section class="chat" id="chat" aria-live="polite"></section>
+    </section>
+  </main>
+</div>
+
+<script src="/static/dashboard/js/i18n.js"></script>
+<script src="/static/dashboard/js/i18n-features.js"></script>
+<script src="/static/dashboard/js/shell.js"></script>
+<script src="/static/dashboard/js/messages.js"></script>
+</body>
+</html>
