@@ -6,6 +6,7 @@
 (() => {
   'use strict';
   const { t, $, esc, api, inr2, loc, isoOf, toast, I, av, onRender, applyStatic } = Shell;
+  const inv2 = inr2;
 
   const SVG = {
     clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
@@ -61,7 +62,7 @@
     box.innerHTML = `
       <div class="doc">
         <div class="doc-top">
-          <div class="doc-brand"><span class="av logo-av" aria-hidden="true">₹</span><div><b>Dues Desk</b><small>${t('profile_name')}</small></div></div>
+          <div class="doc-brand"><span class="av logo-av" aria-hidden="true">₹</span><div><b>Dues Desk</b><small>${esc(Shell.shop())}</small></div></div>
           <div class="doc-no"><small>${t('inv_invoice')}</small><b>${esc(inv.number)}</b></div>
         </div>
         <div class="doc-meta">
@@ -96,7 +97,10 @@
   }
 
   // ---------- actions ----------
+  const safe = (k) => !!(Shell.settings && Shell.settings.safety[k]);   // Account > Safety checks
+  const refused = (e) => (e.code === 'paused' ? t('rem_paused') : e.code === 'no_channel' ? t('rem_nochan') : t('inv_err'));
   async function markPaid(inv) {
+    if (safe('confirmPaid') && !confirm(t('safe_ask_paid', { number: inv.number, amount: inv2(inv.total) }))) return;
     if (busy) return; busy = true;
     try {
       justPaid = inv.id; apply(await api('/api/invoices/paid', { method: 'POST', body: { id: inv.id } }));
@@ -109,11 +113,12 @@
     catch { toast(t('inv_err')); }
   }
   async function remind(inv) {
+    if (safe('confirmRemind') && !confirm(t('safe_ask_remind', { buyer: inv.buyer }))) return;
     if (busy) return; busy = true;
     try {
       const r = await api('/api/invoices/remind', { method: 'POST', body: { id: inv.id, lang: I18N.lang } });
       toast(t('msg_reminded', { buyer: r.buyer }), { label: t('inv_open_chat'), fn: () => { location.href = '/messages?thread=' + encodeURIComponent(r.thread); } });
-    } catch { toast(t('inv_err')); }
+    } catch (e) { toast(refused(e)); }
     busy = false;
   }
 
@@ -135,7 +140,7 @@
       .stamp { position: absolute; right: 34px; top: 12px; transform: rotate(-12deg); color: #1F9D57; border: 3px solid #1F9D57; border-radius: 12px; padding: 3px 14px 4px; font: 800 26px/1.1 Inter, sans-serif; letter-spacing: .12em; opacity: .9; }
       .foot { margin-top: 30px; color: #777; font-size: 12px; }
     </style></head><body><div class="doc">
-      <div class="top"><div class="brand"><span class="logo">₹</span><div><b>Dues Desk</b><small>${L('profile_name')}</small></div></div><div class="r"><small>${L(paid ? 'inv_receipt' : 'inv_invoice')}</small><b class="big">${esc(inv.number)}</b></div></div>
+      <div class="top"><div class="brand"><span class="logo">₹</span><div><b>Dues Desk</b><small>${esc(Shell.shop())}</small></div></div><div class="r"><small>${L(paid ? 'inv_receipt' : 'inv_invoice')}</small><b class="big">${esc(inv.number)}</b></div></div>
       <div class="meta"><div><small>${L('inv_billed')}</small><b>${esc(inv.buyer)}</b></div>
         <div class="r"><div><small>${L('inv_issued')}</small><b>${esc(date(inv.issued))}</b></div><div><small>${L('inv_dueL')}</small><b>${esc(date(inv.due))}</b></div></div>
         ${paid ? `<div class="stamp">${L('inv_stamp')}</div>` : ''}</div>
@@ -145,17 +150,7 @@
       <div class="status"><i class="dot"></i>${L('ist_' + inv.status)}${paid && inv.paidAt ? ` · ${L('inv_paid_on', { date: date(inv.paidAt) })}` : ''}</div>
       <p class="foot">Dues Desk</p></div></body></html>`;
   }
-  function download(inv) {
-    const f = document.createElement('iframe'), old = document.title;
-    f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
-    f.onload = () => {
-      try { document.title = inv.number + ' ' + inv.buyer; f.contentWindow.focus(); f.contentWindow.print(); }   // the title becomes the suggested PDF file name
-      catch { toast(t('inv_print_fail')); }
-      setTimeout(() => { document.title = old; f.remove(); }, 1500);
-    };
-    f.srcdoc = receipt(inv);
-    document.body.appendChild(f);
-  }
+  const download = (inv) => Shell.printHtml(inv.number + ' ' + inv.buyer, receipt(inv));
 
   // ---------- new invoice ----------
   function openModal() {
@@ -208,4 +203,6 @@
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) load(); });
   applyStatic(); load();
+  Shell.whenSettings.then(() => render());   // shop name on the invoice comes from your profile
+  if (new URLSearchParams(location.search).get('new')) openModal();   // /invoices?new=1 from the Activity page
 })();

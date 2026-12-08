@@ -55,8 +55,22 @@ def _thread_id(name):
 def _ws(s):
     w = s.get('ws')
     if w is None:
-        w = s['ws'] = {'events': [], 'chats': {}, 'paid': [], 'files': {}, 'seq': 0}
+        w = s['ws'] = {'events': [], 'chats': {}, 'paid': [], 'files': {}, 'seq': 0, 'since': _iso(datetime.now())}
     return w
+
+
+def _settings(s):
+    """Profile, payment details, switches and target (Manage + Account pages). Defaults are filled in on first use."""
+    w = _ws(s)
+    st = w.get('settings')
+    if st is None:
+        st = w['settings'] = {
+            'profile': {'name': '', 'shop': '', 'email': '', 'phone': '', 'location': ''},
+            'upi': '', 'banks': [], 'paused': False, 'target': 100000,
+            'controls': {'remindDue': True, 'includeUpi': True, 'smartTone': True},
+            'channels': {'whatsapp': False, 'sms': False, 'voice': False, 'email': False, 'chat': True, 'alerts': True},
+            'safety': {'confirmPaid': False, 'confirmRemind': False, 'maskNumbers': True}}
+    return st
 
 
 def _prepare(s):
@@ -363,11 +377,19 @@ def register(app, get_session, reminder_text):
         d = next((d for d in s['dues'] if d['id'] == j.get('id')), None)
         if d is None:
             return _fail('not_found', 404)   # paid invoices need no reminder
+        st = _settings(s)
+        if st['paused']:
+            return _fail('paused', 409)            # "Pause reminders" on the Manage page
+        if not st['channels'].get('chat', True):
+            return _fail('no_channel', 409)        # the In-app chat channel is switched off
         lang = j.get('lang') if j.get('lang') in ('hi', 'en') else 'hi'
         late = max(0, (date.today() - d['date'].date()).days)
-        text = reminder_text(lang, _tone(late), d) + '\nUPI: demo@upi'   # same demo UPI id the voice reminders carry
+        text = reminder_text(lang, _tone(late) if st['controls']['smartTone'] else 'gentle', d)
+        if st['controls']['includeUpi']:
+            text += '\nUPI: ' + (st['upi'] or 'demo@upi')   # your saved UPI id; the demo one until you add yours
         c = w['chats'][_thread_id(d['buyer'])]
-        c['messages'].append({'id': _id('m'), 'from': 'me', 'kind': 'reminder', 'text': text, 'at': _iso(datetime.now())})
+        c['messages'].append({'id': _id('m'), 'from': 'me', 'kind': 'reminder', 'text': text, 'at': _iso(datetime.now()),
+                              'amount': d['amount'], 'invoice': d['id'], 'number': d['inv']})
         d['reminded_at'] = datetime.now()
         _note(w, 'note_reminded', number=d['inv'], buyer=d['buyer'])
         return {'thread': c['id'], 'buyer': d['buyer']}

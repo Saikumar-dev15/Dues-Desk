@@ -22,6 +22,7 @@ log = logging.getLogger('dues-desk')
 from sarvam import Sarvam, SarvamError, tts_text  # noqa: E402  (after load_dotenv so the key is visible)
 from dashboard import build as build_dashboard  # noqa: E402  (numbers for the dashboard page, see dashboard.py)
 import dashboard_extras  # noqa: E402  (Calendar, Messages and Invoices pages, see dashboard_extras.py)
+import dashboard_more  # noqa: E402  (Activity, Manage, Program, Account and Reports pages, see dashboard_more.py)
 
 sarvam = Sarvam(BASE / '.cache' / 'tts')
 SESSIONS = {}  # sid -> conversation state (in memory)
@@ -809,10 +810,32 @@ def invoices_page():
     return page(FRONTEND / 'dashboard' / 'invoices.html')
 
 dashboard_extras.register(app, get_session, reminder_text)  # /api/calendar, /api/messages, /api/invoices
+dashboard_more.register(app, get_session)  # /api/settings, /api/activity, /api/program, /api/account, /api/reports
+
+@app.get('/activity')  # every invoice, payment and reminder
+def activity_page():
+    return page(FRONTEND / 'dashboard' / 'activity.html')
+
+@app.get('/manage')  # where buyers pay you + reminder controls
+def manage_page():
+    return page(FRONTEND / 'dashboard' / 'manage.html')
+
+@app.get('/program')  # points, tiers and challenges for collecting on time
+def program_page():
+    return page(FRONTEND / 'dashboard' / 'program.html')
+
+@app.get('/account')  # profile, bank accounts, safety, usage
+def account_page():
+    return page(FRONTEND / 'dashboard' / 'account.html')
+
+@app.get('/reports')  # billed vs collected, outstanding by buyer, statements
+def reports_page():
+    return page(FRONTEND / 'dashboard' / 'reports.html')
 
 @app.get('/api/dashboard')
 def api_dashboard(sid: str):  # read-only: the dashboard shows the same dues the voice page keeps for this session id
-    return build_dashboard(get_session(sid)['dues'])
+    s = get_session(sid)
+    return build_dashboard(s['dues'], payments=dashboard_more.payments(s))
 
 class FreshStatic(StaticFiles):
     async def get_response(self, path, scope):

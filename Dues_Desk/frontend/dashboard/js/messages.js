@@ -151,7 +151,7 @@
     try {
       const r = await api('/api/invoices/remind', { method: 'POST', body: { id: th.invoice, lang: I18N.lang } });
       await load(r.thread); toast(t('msg_reminded', { buyer: r.buyer }));
-    } catch { toast(t('msg_fail')); }
+    } catch (e) { toast(e.code === 'paused' ? t('rem_paused') : e.code === 'no_channel' ? t('rem_nochan') : t('msg_fail')); }
   }
 
   // ---------- events ----------

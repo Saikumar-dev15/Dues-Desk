@@ -16,7 +16,7 @@ def _days(d, today):
     return (d.date() - today).days  # negative = late
 
 
-def build(dues, now=None):
+def build(dues, now=None, payments=None):
     today = (now or datetime.now()).date()
     rows, buyers = [], {}
 
@@ -71,6 +71,6 @@ def build(dues, now=None):
         'weeks': weeks,
         'byBuyer': sorted(buyers.values(), key=lambda b: -b['amount']),
         'rows': sorted(rows, key=lambda r: r['date']),  # oldest promise first, like the voice page
-        # Where buyers pay you. Nothing is stored yet (the next feature), so only the demo UPI id used in reminders is shown.
-        'payments': {'upi': {'status': 'demo', 'id': 'demo@upi'}, 'bank': {'status': 'missing'}, 'qr': {'status': 'missing'}, 'ready': 0},
+        # Where buyers pay you: what you saved on the Manage page (dashboard_more.payments). Without it, only the demo UPI id.
+        'payments': payments or {'upi': {'status': 'demo', 'id': 'demo@upi'}, 'bank': {'status': 'missing'}, 'qr': {'status': 'missing'}, 'ready': 0},
     }

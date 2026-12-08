@@ -44,13 +44,13 @@
 
   function payTile(kind, p) {
     const label = t('pay_' + kind), missing = p.status === 'missing';
-    const value = kind === 'upi' ? (p.id || '—') : '—';
+    const value = p.id || '—';   // UPI id, or bank name + last digits, as saved on the Manage page
     return `<div class="tile ${missing ? 'missing' : ''}">
       <span class="tile-ico">${I[kind]}</span>
       <b class="tile-name">${esc(label)}</b>
       <span class="tile-val">${esc(value)}</span>
       <span class="tile-st st-${p.status}"><i></i>${t('st_' + p.status)}</span>
-      ${missing ? `<button class="mini" disabled title="${esc(t('pay_soon'))}">${I.plus}${t('pay_add')}</button>` : ''}
+      ${missing ? `<a class="mini" href="/manage" title="${esc(t('pay_soon'))}">${I.plus}${t('pay_add')}</a>` : ''}
     </div>`;
   }
 
@@ -175,7 +175,7 @@
   addEventListener('pageshow', (e) => { if (e.persisted) load(); });
 
   // ---------- top tabs follow the section you are looking at ----------
-  const tabs = [...document.querySelectorAll('#tabs a, .rail-nav a[href^="#"]')];
+  const tabs = [...document.querySelectorAll('.rail-nav a[href^="#"]')];   // the top tabs are page links now; only the side rail follows the scroll
   const mark = (id) => tabs.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '#' + id));
   if ('IntersectionObserver' in window) {
     const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) mark(e.target.id); }), { rootMargin: '-25% 0px -60% 0px' });

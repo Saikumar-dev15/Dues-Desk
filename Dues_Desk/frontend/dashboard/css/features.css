@@ -285,3 +285,6 @@ h2, h4 { margin: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .toast, .stamp.slam { animation: none; } }
 @media print { #toasts, .bell, .bell-pop { display: none; } }
+
+/* the "Add" chip on the dashboard's payment tiles now opens Manage */
+a.mini { cursor: pointer; opacity: 1; text-decoration: none; } a.mini:hover { color: var(--ink); border-color: var(--ink); }

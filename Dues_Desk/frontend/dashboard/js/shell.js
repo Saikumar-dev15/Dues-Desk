@@ -83,7 +83,7 @@
 
   function buildHeader() {
     const rail = [['overview', '/'], ['voice', '/voice'], ['calendar', '/calendar'], ['messages', '/messages'], ['invoices', '/invoices'], ['dues', '/#dues'], ['buyers', '/#buyers'], ['payments', '/#payments']];
-    const tabs = [['overview', '/'], ['buyers', '/#buyers'], ['dues', '/#dues'], ['payments', '/#payments'], ['calendar', '/calendar'], ['messages', '/messages'], ['invoices', '/invoices']];
+    const tabs = [['overview', '/'], ['activity', '/activity'], ['manage', '/manage'], ['program', '/program'], ['account', '/account'], ['reports', '/reports']];
     const tip = { overview: 'tip_overview', voice: 'tip_voice', dues: 'tip_dues', buyers: 'tip_buyers', payments: 'tip_payments', calendar: 'tip_calendar', messages: 'tip_messages', invoices: 'tip_invoices' };
     $('#rail').innerHTML = `
       <div class="theme" role="group" aria-label="Theme">
@@ -96,11 +96,12 @@
       <nav class="pill tabs" id="tabs" aria-label="Sections">${tabs.map(([k, h]) => `<a href="${h}" class="${k === page ? 'on' : ''}" data-i18n="nav_${k}"></a>`).join('')}</nav>
       <div class="pill who">
         <div class="lang" role="group" aria-label="Language"><button id="hi">हिन्दी</button><button id="en">English</button></div>
-        <span class="avatar" aria-hidden="true">MS</span>
-        <span class="who-text"><b data-i18n="profile_name"></b><small data-i18n="profile_sub"></small></span>
+        <span class="avatar" id="whoAv" aria-hidden="true">MS</span>
+        <span class="who-text"><b id="whoName"></b><small id="whoSub"></small></span>
       </div>`;
     const strip = $('#tabs'), cur = $('#tabs a.on');   // on a phone the tab strip scrolls: bring the current page into view
-    if (strip && cur) strip.scrollLeft = cur.offsetLeft - (strip.clientWidth - cur.offsetWidth) / 2;
+    const center = () => { strip.scrollLeft += cur.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - cur.offsetWidth) / 2; };
+    if (strip && cur) { requestAnimationFrame(center); setTimeout(center, 250); window.addEventListener('load', center); }   // again after the text and fonts are in
   }
 
   function applyStatic() {
@@ -120,7 +121,38 @@
     buildHeader();
     $('#themeLight').onclick = () => setTheme('light'); $('#themeDark').onclick = () => setTheme('dark');
     setTheme(document.documentElement.dataset.theme || 'light');
-    for (const l of ['hi', 'en']) $('#' + l).onclick = () => { I18N.lang = l; store.set('dd_lang', l); applyStatic(); renderers.forEach((fn) => fn()); renderBell(); };
+    for (const l of ['hi', 'en']) $('#' + l).onclick = () => { I18N.lang = l; store.set('dd_lang', l); applyStatic(); renderWho(); renderers.forEach((fn) => fn()); renderBell(); };
+  }
+
+  // ---- your saved settings: shop name in the header, switches used by the bell and by the pages ----
+  let S = null;
+  const shop = () => (S && (S.profile.shop || S.profile.name)) || t('profile_name');
+  function renderWho() {
+    const b = $('#whoName'); if (!b) return;
+    const p = (S && S.profile) || {}, name = shop();
+    b.textContent = name;
+    $('#whoSub').textContent = (p.shop && p.name) ? p.name : (p.email || t('profile_sub'));
+    const w = name.trim().split(/\s+/); $('#whoAv').textContent = ((w[0]?.[0] || '') + (w[1]?.[0] || '')).toUpperCase() || 'MS';
+  }
+  renderWho();
+  const whenSettings = api('/api/settings').then((r) => { S = r; Shell.settings = r; renderWho(); return r; }).catch(() => null);
+  const setSettings = (r) => { S = r; Shell.settings = r; renderWho(); };
+
+  // ---- printing / saving ----
+  function printHtml(title, html) {   // a clean document in a hidden frame -> print dialog -> "Save as PDF"; the title is the suggested file name
+    const f = document.createElement('iframe'), old = document.title;
+    f.setAttribute('aria-hidden', 'true'); f.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    f.onload = () => {
+      try { document.title = title; f.contentWindow.focus(); f.contentWindow.print(); } catch { toast(t('inv_print_fail')); }
+      setTimeout(() => { document.title = old; f.remove(); }, 1500);
+    };
+    f.srcdoc = html; document.body.appendChild(f);
+  }
+  function downloadCsv(name, rows) {   // rows: array of arrays. A BOM keeps Hindi names readable in Excel.
+    const cell = (v) => { v = String(v ?? ''); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };   // a leading = + - @ would run as a formula in Excel
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    a.download = name; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
 
   // ---- reminder bell ----
@@ -131,7 +163,7 @@
     $('#bell').onclick = (e) => { e.stopPropagation(); const p = $('#bellPop'); p.hidden = !p.hidden; $('#bell').setAttribute('aria-expanded', !p.hidden); };
     document.addEventListener('click', (e) => { if (!e.target.closest('#bellPop') && !e.target.closest('#bell')) { $('#bellPop').hidden = true; $('#bell').setAttribute('aria-expanded', 'false'); } });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { $('#bellPop').hidden = true; $('#bell').setAttribute('aria-expanded', 'false'); } });
-    if (!$('#rail')) document.addEventListener('click', (e) => { if (e.target.closest('#hi, #en')) setTimeout(renderBell, 0); });   // dashboard page: its own script switches the language
+    if (!$('#rail')) document.addEventListener('click', (e) => { if (e.target.closest('#hi, #en')) setTimeout(() => { renderBell(); renderWho(); }, 0); });   // dashboard page: its own script switches the language
   }
 
   const todays = () => ({
@@ -159,11 +191,12 @@
 
   function notify(title, body) {
     toast(body ? `${title} · ${body}` : title);
-    try { if ('Notification' in window && Notification.permission === 'granted') new Notification(title, { body: body || '' }); } catch { /* some browsers only allow it from a service worker */ }
+    try { if ('Notification' in window && Notification.permission === 'granted' && (!S || S.channels.alerts)) new Notification(title, { body: body || '' }); } catch { /* some browsers only allow it from a service worker */ }
   }
 
   // "remind me on that day": a timed entry fires once when its time has come; payments due today get one summary per day
   function remindToday() {
+    if (S && !S.controls.remindDue) return;   // "Remind me on the due date" is switched off on the Manage page
     let seen = {}; try { seen = JSON.parse(store.get('dd_notified') || '{}'); } catch { /* start fresh */ }
     const now = new Date(), hhmm = `${pad(now.getHours())}:${pad(now.getMinutes())}`, { today } = todays(), keep = {};
     for (const i of today) if (i.source === 'manual' && i.time && i.time <= hhmm) { keep[i.id] = cal.today; if (seen[i.id] !== cal.today) notify(t('bell_event', { title: i.title }), i.amount == null ? '' : inr(Math.abs(i.amount))); }
@@ -175,11 +208,12 @@
   async function refreshBell() {
     if (!who) return;
     try { cal = await api('/api/calendar'); } catch { return; }
+    await whenSettings;
     renderBell(); remindToday();
   }
   refreshBell();
   setInterval(refreshBell, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshBell(); });
 
-  window.Shell = { t, $, esc, api, inr, inr2, fmt, loc, isoOf, pad, toast, I, av, sid, store, onRender, applyStatic, refreshBell };
+  window.Shell = { t, $, esc, api, inr, inr2, fmt, loc, isoOf, pad, toast, I, av, sid, store, onRender, applyStatic, refreshBell, shop, whenSettings, setSettings, printHtml, downloadCsv, settings: null };
 })();

@@ -41,18 +41,17 @@
         <span class="logo" aria-hidden="true">₹</span><strong>Dues Desk</strong>
       </a>
       <nav class="pill tabs" id="tabs" aria-label="Sections">
-        <a href="#overview" class="on" data-i18n="nav_overview"></a>
-        <a href="#buyers" data-i18n="nav_buyers"></a>
-        <a href="#dues" data-i18n="nav_dues"></a>
-        <a href="#payments" data-i18n="nav_payments"></a>
-        <a href="/calendar" data-i18n="nav_calendar"></a>
-        <a href="/messages" data-i18n="nav_messages"></a>
-        <a href="/invoices" data-i18n="nav_invoices"></a>
+        <a href="/" class="on" data-i18n="nav_overview"></a>
+        <a href="/activity" data-i18n="nav_activity"></a>
+        <a href="/manage" data-i18n="nav_manage"></a>
+        <a href="/program" data-i18n="nav_program"></a>
+        <a href="/account" data-i18n="nav_account"></a>
+        <a href="/reports" data-i18n="nav_reports"></a>
       </nav>
       <div class="pill who">
         <div class="lang" role="group" aria-label="Language"><button id="hi">हिन्दी</button><button id="en">English</button></div>
-        <span class="avatar" aria-hidden="true">MS</span>
-        <span class="who-text"><b data-i18n="profile_name"></b><small data-i18n="profile_sub"></small></span>
+        <span class="avatar" id="whoAv" aria-hidden="true">MS</span>
+        <span class="who-text"><b id="whoName"></b><small id="whoSub"></small></span>
       </div>
     </header>
 
@@ -80,6 +79,7 @@
 
 <script src="/static/dashboard/js/i18n.js"></script>
 <script src="/static/dashboard/js/i18n-features.js"></script>
+<script src="/static/dashboard/js/i18n-pages.js"></script>
 <script src="/static/dashboard/js/charts.js"></script>
 <script src="/static/dashboard/js/shell.js"></script>
 <script src="/static/dashboard/js/dashboard.js"></script>
