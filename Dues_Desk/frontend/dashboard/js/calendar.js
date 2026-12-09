@@ -26,11 +26,12 @@
 
   // ---------- month grid ----------
   function renderMonth() {
-    const first = new Date(view.y, view.m, 1), start = new Date(view.y, view.m, 1 - ((first.getDay() + 6) % 7));   // weeks start on Monday, 6 rows always
+    const ws = window.DDPrefs ? DDPrefs.weekStartIndex() : 1;   // 0 Sunday, 1 Monday, 6 Saturday
+    const first = new Date(view.y, view.m, 1), start = new Date(view.y, view.m, 1 - ((first.getDay() - ws + 7) % 7));   // week starts on the day chosen in Settings > General (Monday by default), 6 rows always
     const map = byDate(), prefix = `${view.y}-${String(view.m + 1).padStart(2, '0')}`;
     const net = items.filter((i) => i.date.startsWith(prefix) && i.amount != null && i.type !== 'reminder').reduce((s, i) => s + i.amount, 0);
     const title = new Intl.DateTimeFormat(loc(), { month: 'short', year: 'numeric' }).format(first);
-    const dow = [...Array(7)].map((_, k) => `<span>${new Intl.DateTimeFormat(loc(), { weekday: 'short' }).format(new Date(2024, 0, 1 + k))}</span>`).join('');   // 1 Jan 2024 is a Monday
+    const dow = [...Array(7)].map((_, k) => `<span>${new Intl.DateTimeFormat(loc(), { weekday: 'short' }).format(new Date(2024, 0, ws + k))}</span>`).join('');   // 1 Jan 2024 is a Monday, so day ws + k has weekday number (ws + k) % 7
 
     let cells = '';
     for (let k = 0; k < 42; k++) {

@@ -23,6 +23,7 @@ from sarvam import Sarvam, SarvamError, tts_text  # noqa: E402  (after load_dote
 from dashboard import build as build_dashboard  # noqa: E402  (numbers for the dashboard page, see dashboard.py)
 import dashboard_extras  # noqa: E402  (Calendar, Messages and Invoices pages, see dashboard_extras.py)
 import dashboard_more  # noqa: E402  (Activity, Manage, Program, Account and Reports pages, see dashboard_more.py)
+import dashboard_people  # noqa: E402  (Contacts and Goals pages, see dashboard_people.py)
 
 sarvam = Sarvam(BASE / '.cache' / 'tts')
 SESSIONS = {}  # sid -> conversation state (in memory)
@@ -811,6 +812,23 @@ def invoices_page():
 
 dashboard_extras.register(app, get_session, reminder_text)  # /api/calendar, /api/messages, /api/invoices
 dashboard_more.register(app, get_session)  # /api/settings, /api/activity, /api/program, /api/account, /api/reports
+dashboard_people.register(app, get_session)  # /api/contacts, /api/goals
+
+@app.get('/contacts')  # buyers + people you add: request a payment, note a payment you made
+def contacts_page():
+    return page(FRONTEND / 'dashboard' / 'contacts.html')
+
+@app.get('/goals')  # personal savings goals with auto-save
+def goals_page():
+    return page(FRONTEND / 'dashboard' / 'goals.html')
+
+@app.get('/settings')  # general, notifications, security, appearance
+def settings_page():
+    return page(FRONTEND / 'dashboard' / 'settings.html')
+
+@app.get('/help')  # problems you may meet and how to fix them
+def help_page():
+    return page(FRONTEND / 'dashboard' / 'help.html')
 
 @app.get('/activity')  # every invoice, payment and reminder
 def activity_page():

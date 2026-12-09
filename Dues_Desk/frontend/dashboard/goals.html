@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="hi" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dues Desk · Goals</title>
+  <!-- set light/dark before first paint so the page never flashes the wrong theme -->
+  <script>try { var t = localStorage.getItem('dd_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap"></noscript>
+  <link rel="stylesheet" href="/static/dashboard/css/dashboard.css">
+  <link rel="stylesheet" href="/static/dashboard/css/features.css">
+  <link rel="stylesheet" href="/static/dashboard/css/pages.css">
+  <link rel="stylesheet" href="/static/dashboard/css/settings.css">
+  <script src="/static/dashboard/js/prefs.js"></script>
+</head>
+<body data-page="goals">
+<div class="shell">
+  <aside class="rail" id="rail" aria-label="Quick links"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <section class="page-head">
+      <div><h1 data-i18n="gl_title"></h1><p data-i18n="gl_sub"></p></div>
+      <button class="btn dark" id="newGoal"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="gl_new"></span></button>
+    </section>
+    <section class="gl-top">
+      <div class="card gl-total" id="total"></div>
+      <div class="card" id="auto"></div>
+    </section>
+    <section class="gl-grid" id="goals" aria-live="polite"></section>
+  </main>
+</div>
+
+<script src="/static/dashboard/js/i18n.js"></script>
+<script src="/static/dashboard/js/i18n-features.js"></script>
+<script src="/static/dashboard/js/i18n-pages.js"></script>
+<script src="/static/dashboard/js/i18n-new.js"></script>
+<script src="/static/dashboard/js/shell.js"></script>
+<script src="/static/dashboard/js/goals.js"></script>
+</body>
+</html>
