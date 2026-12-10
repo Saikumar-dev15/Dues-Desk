@@ -14,7 +14,7 @@ window.HELP = {
   articles: [
     // ------------------------------------------------------------------ voice
     { id: 'v_mic', cat: 'voice', kw: 'microphone mic blocked permission allow not working माइक',
-      go: ['/voice', 'Open voice assistant', 'वॉइस असिस्टेंट खोलें'],
+      go: ['/?sage=1', 'Open Sage', 'Sage खोलें'],
       en: { q: 'The mic button does nothing, or it says the microphone is blocked',
             p: 'A browser lets a page use the microphone only after you allow it, and only on localhost or a secure (https) address.',
             steps: ['Click the lock icon at the left of the address bar and set Microphone to Allow.', 'Open the app as http://127.0.0.1:5000 or http://localhost:5000. A plain http address from another computer is blocked.', 'Reload the page and tap the mic again.', 'Close other apps or tabs that are using the microphone, such as Meet or Zoom.'],
@@ -55,24 +55,24 @@ window.HELP = {
             note: 'F12 दबाकर Console खोलें तो हर चरण का समय दिखता है।' } },
 
     { id: 'v_lang', cat: 'voice', kw: 'language hindi english wrong listens speaks',
-      go: ['/voice', 'Open voice assistant', 'वॉइस असिस्टेंट खोलें'],
+      go: ['/?sage=1', 'Open Sage', 'Sage खोलें'],
       en: { q: 'The assistant speaks or listens in the wrong language',
-            p: 'The voice page has its own हिन्दी / English buttons at the top. The voice follows the one that is selected there.',
-            steps: ['Open the voice assistant and pick the language before you tap the mic.', 'Mixed Hindi and English works. Say names the way they are written on the invoice.'],
-            note: 'The language in Settings changes the dashboard pages; the voice page keeps its own choice.' },
+            p: 'Sage follows the dashboard’s हिन्दी / English choice. The voice follows the one that is selected there.',
+            steps: ['Open Sage and pick the language before you tap the mic.', 'Mixed Hindi and English works. Say names the way they are written on the invoice.'],
+            note: 'Changing the language changes both the dashboard and Sage.' },
       hi: { q: 'असिस्टेंट गलत भाषा में बोलता या सुनता है',
-            p: 'वॉइस पेज के ऊपर अपने हिन्दी / English बटन हैं। आवाज़ वहीं चुनी भाषा में चलती है।',
-            steps: ['वॉइस असिस्टेंट खोलें और माइक दबाने से पहले भाषा चुनें।', 'हिन्दी और अंग्रेज़ी मिलाकर बोलना चलता है। नाम वैसे बोलें जैसे इनवॉइस पर लिखे हैं।'],
-            note: 'सेटिंग की भाषा डैशबोर्ड के पन्ने बदलती है; वॉइस पेज अपनी अलग पसंद रखता है।' } },
+            p: 'Sage डैशबोर्ड की हिन्दी / English पसंद पर चलता है। आवाज़ वहीं चुनी भाषा में चलती है।',
+            steps: ['Sage खोलें और माइक दबाने से पहले भाषा चुनें।', 'हिन्दी और अंग्रेज़ी मिलाकर बोलना चलता है। नाम वैसे बोलें जैसे इनवॉइस पर लिखे हैं।'],
+            note: 'भाषा बदलने पर डैशबोर्ड और Sage दोनों बदलते हैं।' } },
 
     // ------------------------------------------------------------------ dues & invoices
     { id: 'd_missing', cat: 'dues', kw: 'added due not showing missing dashboard not visible refresh',
       go: ['/', 'Open Overview', 'ओवरव्यू खोलें'],
       en: { q: 'I added a due by voice but I cannot see it on the dashboard',
-            p: 'The voice page and the dashboard share data only inside the same browser.',
+            p: 'Sage and the dashboard share data only inside the same browser.',
             steps: ['Check that the assistant finished the last step and said the due is saved.', 'Come back to the dashboard tab. It refreshes by itself, or press F5.', 'Use the same browser window for both. A private window has its own empty session.', 'Open Overview › All dues and check the filter chips: All, Overdue, This week, Later.'] },
       hi: { q: 'मैंने बोलकर due जोड़ा लेकिन डैशबोर्ड पर नहीं दिख रहा',
-            p: 'वॉइस पेज और डैशबोर्ड का डेटा तभी साझा होता है जब दोनों एक ही ब्राउज़र में हों।',
+            p: 'Sage और डैशबोर्ड का डेटा तभी साझा होता है जब दोनों एक ही ब्राउज़र में हों।',
             steps: ['देखें कि असिस्टेंट ने आख़िरी चरण पूरा करके कहा कि due सेव हो गया।', 'डैशबोर्ड टैब पर लौटें। यह अपने आप रिफ़्रेश होता है, या F5 दबाएँ।', 'दोनों के लिए एक ही ब्राउज़र विंडो रखें। प्राइवेट विंडो का अपना खाली सेशन होता है।', 'ओवरव्यू › सारे बकाया खोलें और फ़िल्टर चिप देखें: सभी, देर, इस हफ्ते, बाद में।'] } },
 
     { id: 'd_gone', cat: 'dues', kw: 'lost gone disappeared deleted reset empty restart data memory cleared',
@@ -173,10 +173,10 @@ window.HELP = {
       go: ['/manage', 'Open Manage', 'प्रबंधन खोलें'],
       en: { q: 'The reminder sounds too strict',
             p: 'With Smart reminder tone on, the message gets firmer as a payment gets later: gentle, then firm, then final.',
-            steps: ['On Manage, switch off Smart reminder tone to always send the gentle version.', 'On the voice page you can choose the tone yourself before sending.'] },
+            steps: ['On Manage, switch off Smart reminder tone to always send the gentle version.', 'In Sage you can choose the tone yourself before sending.'] },
       hi: { q: 'Reminder का लहजा बहुत सख़्त लगता है',
             p: 'समझदार reminder टोन चालू हो तो भुगतान जितना देर होता है, संदेश उतना सख़्त होता जाता है: पहले नरम, फिर सख़्त, फिर आख़िरी।',
-            steps: ['प्रबंधन में समझदार reminder टोन बंद करें, तब हमेशा नरम संदेश जाएगा।', 'वॉइस पेज पर भेजने से पहले आप टोन खुद चुन सकते हैं।'] } },
+            steps: ['प्रबंधन में समझदार reminder टोन बंद करें, तब हमेशा नरम संदेश जाएगा।', 'Sage में भेजने से पहले आप टोन खुद चुन सकते हैं।'] } },
 
     // ------------------------------------------------------------------ payment details
     { id: 'p_upi', cat: 'pay', kw: 'upi id invalid rejected format vpa',

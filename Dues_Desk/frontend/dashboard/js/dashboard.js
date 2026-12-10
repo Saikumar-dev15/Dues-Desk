@@ -63,8 +63,8 @@
       </div>
       <p class="meta">${plural('dues', d.total.count)} · ${plural('buyers', d.total.buyers)}</p>
       <div class="hero-actions">
-        <a class="btn dark" href="/voice">${I.mic}${t('btn_add')}</a>
-        <a class="btn light" href="/voice">${I.send}${t('btn_remind')}</a>
+        <a class="btn dark" href="/?sage=1" data-sage="add">${I.mic}${t('btn_add')}</a>
+        <a class="btn light" href="/?sage=1" data-sage="remind">${I.send}${t('btn_remind')}</a>
       </div>
       <div class="pay" id="payments">
         <div class="pay-head"><div><b>${t('pay_title')}</b><span>${t('pay_sub')}</span></div><em>${t('pay_ready', { n: pay.ready })}</em></div>
@@ -106,7 +106,7 @@
   function renderBuyers() {
     const d = data, c = d.chase;
     const chase = c
-      ? `<div class="chase"><div><small>${t('chase_title')}</small><b>${esc(c.buyer)}</b><span>${t('chase_line', { amount: inr(c.amount), n: c.late })}</span><em>${t('tone_' + c.tone)}</em></div><a class="btn accent" href="/voice">${I.send}${t('chase_btn')}</a></div>`
+      ? `<div class="chase"><div><small>${t('chase_title')}</small><b>${esc(c.buyer)}</b><span>${t('chase_line', { amount: inr(c.amount), n: c.late })}</span><em>${t('tone_' + c.tone)}</em></div><a class="btn accent" href="/?sage=1" data-sage="remind">${I.send}${t('chase_btn')}</a></div>`
       : `<div class="chase ok"><small>${t('chase_title')}</small><span>${t('none_late')}</span></div>`;
     const list = d.byBuyer.slice(0, 6).map((b) => `
       <li><div class="row"><span class="name">${esc(b.buyer)}</span><b>${inr(b.amount)}</b></div>
@@ -126,7 +126,7 @@
     const rows = data.rows.filter(FILTERS[filter]);
     const chips = Object.keys(FILTERS).map((k) => `<button class="f ${k === filter ? 'on' : ''}" data-f="${k}">${t('f_' + k)}</button>`).join('');
     let body;
-    if (!data.rows.length) body = `<div class="empty"><p>${t('empty')}</p><a class="btn dark" href="/voice">${I.mic}${t('empty_btn')}</a></div>`;
+    if (!data.rows.length) body = `<div class="empty"><p>${t('empty')}</p><a class="btn dark" href="/?sage=1" data-sage="add">${I.mic}${t('empty_btn')}</a></div>`;
     else if (!rows.length) body = `<div class="empty"><p>${t('empty_filter')}</p></div>`;
     else body = `<div class="scroll"><table><thead><tr><th>${t('col_ref')}</th><th>${t('col_buyer')}</th><th>${t('col_for')}</th><th class="r">${t('col_amount')}</th><th>${t('col_date')}</th><th>${t('col_status')}</th></tr></thead><tbody>${rows.map((r) => `
         <tr><td class="ref">${r.ref}</td>
@@ -162,7 +162,7 @@
     try {
       const r = await fetch('/api/dashboard?sid=' + encodeURIComponent(sid), { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
-      data = await r.json();
+      data = await r.json(); window.DDData = data;
       $('#error').hidden = true; document.body.classList.remove('loading');
       render();
     } catch {
@@ -183,6 +183,7 @@
     new MutationObserver(() => { const p = document.getElementById('payments'); if (p && !p.dataset.spy) { p.dataset.spy = 1; io.observe(p); } }).observe($('#hero'), { childList: true });
   }
 
+  document.addEventListener('dd:changed', load);   // Sage saved something: refresh the numbers beside it
   document.body.classList.add('loading');
   applyStatic(); render(); load();
 })();

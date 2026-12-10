@@ -145,8 +145,8 @@
   }
 
   function buildHeader() {
-    // Overview, Voice, Calendar, Messages, Invoices, then Contacts, Goals and Settings. (The old "dues" list icon is gone; Buyers is now Contacts.)
-    const rail = [['overview', '/'], ['voice', '/voice'], ['calendar', '/calendar'], ['messages', '/messages'], ['invoices', '/invoices'], ['contacts', '/contacts'], ['goals', '/goals'], ['settings', '/settings']];
+    // Overview, Calendar, Messages, Invoices, then Contacts, Goals and Settings. (The old "dues" list icon is gone; Buyers is now Contacts.)
+    const rail = [['overview', '/'], ['calendar', '/calendar'], ['messages', '/messages'], ['invoices', '/invoices'], ['contacts', '/contacts'], ['goals', '/goals'], ['settings', '/settings']];
     const tabs = [['overview', '/'], ['activity', '/activity'], ['manage', '/manage'], ['program', '/program'], ['account', '/account'], ['reports', '/reports']];
     const tip = { overview: 'tip_overview', voice: 'tip_voice', calendar: 'tip_calendar', messages: 'tip_messages', invoices: 'tip_invoices', contacts: 'tip_contacts', goals: 'tip_goals', settings: 'tip_settings' };
     $('#rail').innerHTML = `

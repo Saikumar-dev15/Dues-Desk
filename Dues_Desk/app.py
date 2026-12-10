@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 BASE = Path(__file__).parent
@@ -777,7 +777,6 @@ async def api_tts(text: str, lang: str = 'hi'):
 
 # ---------- pages ----------
 FRONTEND = BASE / 'frontend'  # every browser file (HTML, CSS, JS) lives in this one folder
-INDEX = FRONTEND / 'index.html'  # fixed path: the old code searched the whole folder tree (including .venv) on every page load
 
 DASHBOARD = FRONTEND / 'dashboard' / 'index.html'
 
@@ -794,9 +793,9 @@ def home():
 def dashboard_page():
     return page(DASHBOARD)
 
-@app.get('/voice')  # the voice assistant: add dues and send reminders by speaking
+@app.get('/voice')  # old link: the assistant is now Sage, on the dashboard
 def voice_page():
-    return page(INDEX)
+    return RedirectResponse('/?sage=1')
 
 @app.get('/calendar')  # promised payment dates + your own reminders on one calendar
 def calendar_page():

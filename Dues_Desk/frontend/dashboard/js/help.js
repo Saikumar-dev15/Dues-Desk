@@ -85,7 +85,7 @@
     $('#hpStuck').innerHTML = `<h3>${t('hp_stuck')}</h3><p>${t('hp_stuck_d')}</p>
       <button class="st-row main" id="hpRun" ${checking ? 'disabled' : ''}><span class="ctl-ico">${I.check}</span><span><b>${t(results ? 'hp_check_again' : 'hp_check_run')}</b></span>${I.arrow.replace('<svg', '<svg class="go"')}</button>
       ${results ? `<div class="chk"><h4>${t('ck_title')}</h4>${results.map(([k, s, v, fix]) => `<div class="chk-r ${s}"><i></i><span>${label(k)}${fix ? `<span class="fix">${esc(fix)}</span>` : ''}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
-      <a class="st-row" href="/voice"><span class="ctl-ico">${I.voice}</span><span><b>${t('hp_voice')}</b><small>${t('hp_voice_d')}</small></span>${I.arrow.replace('<svg', '<svg class="go"')}</a>
+      <a class="st-row" href="/?sage=1"><span class="ctl-ico">${I.voice}</span><span><b>${t('hp_voice')}</b><small>${t('hp_voice_d')}</small></span>${I.arrow.replace('<svg', '<svg class="go"')}</a>
       <a class="st-row" href="/messages?thread=dues-desk"><span class="ctl-ico">${I.messages}</span><span><b>${t('hp_notices')}</b><small>${t('hp_notices_d')}</small></span>${I.arrow.replace('<svg', '<svg class="go"')}</a>
       <button class="st-row" id="hpCopy"><span class="ctl-ico"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg></span><span><b>${t('hp_copy')}</b></span></button>`;
   }

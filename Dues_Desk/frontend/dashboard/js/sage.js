@@ -1,0 +1,214 @@
+// Sage: the voice + chat assistant on the dashboard. app.py decides what to say; this draws it, listens and speaks.
+(() => {
+'use strict';
+const NAME = 'Sage';   // rename the assistant here
+const V = SageVoice, { $, esc, inr, sid, store, I } = Shell;
+const TXT = {
+  en: { hi: `Hi, I’m ${NAME}`, intro: 'Speak or type. I can add a due and tell you whom to remind.', ph: 'Type here…', idle: 'Ready', listening: 'Listening… tap the mic to stop', thinking: 'Working it out…', speaking: 'Speaking…',
+    add: 'Add a new due', remind: 'Who should I remind first?', all: 'Show all dues', show: 'Show {b}', open: `Open ${NAME}`, close: 'Close', fresh: 'New chat', sound: 'Voice replies', mic: 'Speak', send: 'Send', play: 'Play', sim: 'Simulate buyer reply', sent: 'Sent', demo: 'Demo: nothing reaches the buyer’s phone yet.', entry: 'New entry',
+    f: ['Buyer', 'Amount', 'For', 'Promise'], denied: 'Allow the microphone, then tap it again. You can also type.', nomic: 'Voice does not work in this browser here. Please type.', fail: 'Could not reach the server. Try again.', stt: 'I could not use Sarvam voice just now. Tap the mic again or type.', sarvam: 'Sarvam voice', browser: 'Browser voice' },
+  hi: { hi: `नमस्ते, मैं ${NAME} हूँ`, intro: 'बोलिए या लिखिए। मैं due जोड़ सकता हूँ और बता सकता हूँ कि किसे याद दिलाना है।', ph: 'यहाँ लिखें…', idle: 'तैयार', listening: 'सुन रहा हूँ… रोकने के लिए माइक दबाएँ', thinking: 'समझ रहा हूँ…', speaking: 'बोल रहा हूँ…',
+    add: 'नया due जोड़ो', remind: 'पहले किसे reminder भेजूँ?', all: 'मेरे सारे dues दिखाओ', show: '{b} दिखाओ', open: `${NAME} खोलें`, close: 'बंद करें', fresh: 'नई चैट', sound: 'आवाज़ में जवाब', mic: 'बोलें', send: 'भेजें', play: 'सुनें', sim: 'Buyer का जवाब सिमुलेट करें', sent: 'भेजा गया', demo: 'डेमो: अभी ग्राहक के फ़ोन पर कुछ नहीं जाता।', entry: 'नई एंट्री',
+    f: ['नाम', 'रकम', 'सामान', 'वादा'], denied: 'माइक की अनुमति दें, फिर दोबारा दबाएँ। आप लिख भी सकते हैं।', nomic: 'इस ब्राउज़र में आवाज़ नहीं चलती। लिखकर बताइए।', fail: 'सर्वर से जवाब नहीं मिला। दोबारा कोशिश करें।', stt: 'अभी Sarvam आवाज़ नहीं चली। माइक फिर दबाएँ या लिखें।', sarvam: 'Sarvam आवाज़', browser: 'ब्राउज़र आवाज़' },
+};
+const U = () => TXT[I18N.lang];
+const orb = (cls = '') => `<span class="sg-orb ${cls}" aria-hidden="true"><i></i><i></i></span>`;
+const SPK = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7"/></svg>';
+const RESET = '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>';
+
+const panel = document.createElement('aside');
+panel.className = 'sg'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', NAME); panel.inert = true; panel.dataset.state = 'idle';
+panel.innerHTML = `<header>${orb('s')}<div class="sg-id"><b>${NAME}</b><small id="sgStatus" aria-live="polite"></small></div>
+  <button id="sgLang"></button><button id="sgSound">${SPK}</button><button id="sgReset">${RESET}</button><button id="sgClose">${I.close}</button></header>
+  <div class="sg-body" id="sgBody"><div id="sgHello"></div><div id="sgLog" aria-live="polite"></div><div id="sgLive"></div></div>
+  <form id="sgForm"><input id="sgText" autocomplete="off" enterkeyhint="send"><button class="sg-send">${I.send}</button><button type="button" class="sg-mic" id="sgMic">${I.voice}</button></form>`;
+const scrim = document.createElement('div'); scrim.className = 'sg-scrim';
+const fab = document.createElement('button'); fab.type = 'button'; fab.className = 'sg-fab'; fab.innerHTML = orb(); fab.hidden = true;
+document.body.append(scrim, panel, fab);
+const dock = $('#sageDock'); dock.innerHTML = orb();
+
+let engine = 'browser', token = 0, busy = false, live = false, voice = false, last = {};
+let sound = store.get('dd_sage_sound') !== '0';
+const ready = fetch('/api/config').then((r) => r.json()).then((c) => { engine = c.sarvam ? 'sarvam' : 'browser'; state('idle'); }).catch(() => {});
+
+function state(s) { panel.dataset.state = s; $('#sgStatus').textContent = s === 'idle' ? U()[engine] : U()[s]; }
+V.setup($('#sgMic'), state);
+const down = () => { const b = $('#sgBody'); b.scrollTop = b.scrollHeight; };
+function say(cls, text) { $('#sgHello').hidden = true; const p = document.createElement('p'); p.className = 'sg-msg ' + cls; p.textContent = text; $('#sgLog').append(p); down(); }
+
+function hello() {
+  const T = U(), top = window.DDData && DDData.byBuyer[0];
+  const list = [T.add, T.remind, T.all, ...(top ? [T.show.replace('{b}', top.buyer)] : [])];
+  $('#sgHello').innerHTML = `${orb('xl')}<h2>${T.hi}</h2><p>${T.intro}</p><div class="sg-ideas">${list.map((x) => `<button type="button" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+}
+function labels() {
+  const T = U(); V.sync(I18N.lang);
+  $('#sgText').placeholder = T.ph; $('#sgLang').textContent = I18N.lang === 'hi' ? 'EN' : 'हि';
+  for (const [id, k] of [['#sgSound', 'sound'], ['#sgReset', 'fresh'], ['#sgClose', 'close'], ['#sgMic', 'mic'], ['.sg-send', 'send']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
+  $('#sgSound').setAttribute('aria-pressed', sound); dock.setAttribute('aria-label', T.open); fab.setAttribute('aria-label', T.open);
+  hello(); state(panel.dataset.state);
+}
+
+function drawLive(r) {
+  const T = U(), d = r.draft, m = r.reminder; let h = '';
+  if (d) h += `<section class="sg-card"><b>${T.entry}</b><dl>${[d.buyer, d.amount ? inr(d.amount) : '', d.reason, d.date].map((v, i) => `<dt>${T.f[i]}</dt><dd>${esc(v || '—')}</dd>`).join('')}</dl></section>`;
+  if (m) {
+    const upi = (Shell.settings && Shell.settings.upi) || 'demo@upi';
+    h += `<section class="sg-card"><p>${esc(m.text)}</p><code>upi://pay?pa=${esc(upi)}&amp;am=${m.amount}&amp;cu=INR</code><div class="sg-row"><button type="button" data-act="play">${T.play}</button>${m.sentAt ? `<button type="button" data-act="reply">${T.sim}</button><span>✓ ${T.sent} ${esc(m.sentAt)}</span>` : ''}</div>${m.sentAt ? `<small>${T.demo}</small>` : ''}</section>`;
+  }
+  const btns = [...(r.opts || []).map((o) => o.label), ...(r.step === 'greet' ? [] : r.chips || [])];
+  if (r.hint) h += `<p class="sg-hint">${esc(r.hint)}</p>`;
+  h += `<div class="sg-row">${btns.map((x) => `<button type="button" data-say="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+  $('#sgLive').innerHTML = h; down();
+}
+
+function halt(keepMic) { token++; V.stop(); if (!keepMic) { V.Mic.close(); voice = false; } state('idle'); }
+
+async function post(path, body = {}) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, lang: I18N.lang, ...body }) });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function postAudio(blob) {
+  const fd = new FormData(); fd.append('sid', sid); fd.append('lang', I18N.lang); fd.append('file', blob, 'speech.wav');
+  const r = await fetch('/api/voice', { method: 'POST', body: fd });
+  if (!r.ok) { engine = 'browser'; throw new Error('stt'); }
+  return r.json();
+}
+
+async function speak(lines, my, slow) {
+  V.sync(I18N.lang, lines.join(' '));
+  const jobs = engine === 'sarvam' ? lines.map(V.fetchAudio) : [];
+  for (const [i, line] of lines.entries()) {
+    if (my !== token) return;
+    state('speaking');
+    const url = jobs[i] && await jobs[i]; if (my !== token) return;
+    if (url) await V.playUrl(url, slow ? 0.85 : 1); else await V.speakBrowser(line, slow ? 0.7 : 1);
+  }
+}
+
+// one turn: input is {text}, {audio}, {event} or null (mic tapped). starter = a dashboard button asked for it
+async function turn(input, starter) {
+  if (busy) return;
+  halt(voice); const my = token; busy = true; state('thinking');
+  if (input && input.text) say('me', input.text);
+  let res;
+  try {
+    await ready;
+    if (!live) {
+      const s = await post('/api/start'); live = true;
+      if (!input || (starter && s.resumed)) res = s;
+    }
+    if (!res) {
+      if (!input) res = { ...last, say: [] };
+      else if (input.audio) { res = await postAudio(input.audio); if (res.heard) say('me', res.heard); }
+      else res = await post('/api/turn', input);
+    }
+  } catch (e) { busy = false; halt(); say('note', e.message === 'stt' ? U().stt : U().fail); return; }
+  busy = false;
+  await show(res, my);
+}
+
+async function show(res, my) {
+  last = res; live = !(res.done || res.end);
+  (res.say || []).forEach((l, i) => say(res.who && res.who[i] === 'buyer' ? 'buyer' : 'bot', l));
+  drawLive(res);
+  if (res.step === 'ask_rem' || res.who) { document.dispatchEvent(new Event('dd:changed')); Shell.refreshBell(); }
+  if (my !== token) return;
+  if (voice && sound) await speak(res.say || [], my, res.slow);
+  if (my !== token) return;
+  if (!voice || !live) { halt(); return; }
+  const sarvam = engine === 'sarvam';
+  if (!sarvam && !V.hasSR) { halt(); say('note', U().nomic); return; }
+  const heard = sarvam ? await V.hearSarvam(res) : await V.hearBrowser(res.minWords);
+  if (my !== token || heard.event === 'aborted') return;
+  if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'error', 'unsupported'].includes(heard.event)) { halt(); say('note', heard.event === 'not-allowed' ? U().denied : U().nomic); return; }
+  turn(heard);
+}
+
+// must run directly inside a tap: phones only allow the mic and sound that way
+async function startVoice(input, starter) {
+  if (busy) return;
+  halt(); voice = true; V.sync(I18N.lang); V.unlockAudio();
+  const my = token;
+  if (engine === 'sarvam') {
+    try { await V.Mic.open(); } catch (e) { voice = false; say('note', e && e.name === 'NotAllowedError' ? U().denied : U().nomic); if (input) turn(input, starter); return; }
+  }
+  if (my !== token) return;
+  turn(input, starter);
+}
+
+// ---- open / close. Wide screens: the dashboard moves left. Small screens: Sage slides over it, and Back closes it ----
+const root = document.documentElement, small = matchMedia('(max-width: 1099px)');
+const isOpen = () => root.classList.contains('sage-open');
+function open() {
+  endIntro(); if (isOpen()) return;
+  root.classList.add('sage-open'); panel.inert = false; fab.hidden = true; labels(); fit();
+  if (small.matches) history.pushState({ sage: 1 }, '');
+  $('#sgClose').focus({ preventScroll: true });
+}
+function shut(fromBack) {
+  if (!isOpen()) return;
+  halt(); root.classList.remove('sage-open'); panel.inert = true; fab.hidden = dockSeen;
+  if (!fromBack && history.state && history.state.sage) history.back();
+}
+function fit() {   // keep the input above the phone keyboard
+  const v = window.visualViewport; if (!v) return;
+  panel.style.setProperty('--vh', v.height + 'px'); panel.style.setProperty('--vt', v.offsetTop + 'px');
+}
+if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
+addEventListener('popstate', () => shut(true));
+addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) halt(); });
+dock.onclick = fab.onclick = open; scrim.onclick = $('#sgClose').onclick = () => shut();
+$('#sgMic').onclick = () => (voice ? halt() : startVoice(null));
+$('#sgForm').onsubmit = (e) => { e.preventDefault(); const t = $('#sgText').value.trim(); if (!t || busy) return; $('#sgText').value = ''; halt(); turn({ text: t }); };
+$('#sgSound').onclick = () => { sound = !sound; store.set('dd_sage_sound', sound ? '1' : '0'); $('#sgSound').setAttribute('aria-pressed', sound); if (!sound && panel.dataset.state === 'speaking') halt(); };
+$('#sgReset').onclick = async () => {
+  if (busy) return; halt(); $('#sgLog').innerHTML = $('#sgLive').innerHTML = ''; $('#sgHello').hidden = false; last = {}; live = false;
+  try { await post('/api/turn', { text: I18N.lang === 'hi' ? 'शुरू से करें' : 'Start over' }); } catch { /* next message reports it */ }
+};
+$('#sgLang').onclick = () => $(I18N.lang === 'hi' ? '#en' : '#hi').click();
+new MutationObserver(() => { halt(); live = false; $('#sgLive').innerHTML = ''; labels(); }).observe(root, { attributeFilter: ['lang'] });
+panel.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-say], [data-act]'); if (!b || busy) return;
+  if (b.dataset.say) { const x = { text: b.dataset.say }; turn(x); return; }
+  V.unlockAudio(); halt();
+  const my = token;
+  if (b.dataset.act === 'play') { await speak([last.reminder.text], my); if (my === token) state('idle'); return; }
+  try { const r = await post('/api/reply'); if (r.say && r.say.length) await show(r, my); } catch { say('note', U().fail); }
+});
+// dashboard buttons: Add due (speak) and Send reminder / Remind (read)
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-sage]'); if (!a) return;
+  e.preventDefault(); open();
+  if (a.dataset.sage === 'add') startVoice({ text: U().add }, true); else { halt(); turn({ text: U().remind }, true); }
+});
+
+let dockSeen = true;
+new IntersectionObserver(([x]) => { dockSeen = x.isIntersecting; fab.hidden = dockSeen || isOpen(); }).observe(dock);
+
+// ---- opening jump: up to the middle, say hello, then settle above "Updated" ----
+let flyer = null;
+function endIntro() { if (flyer) { flyer.remove(); flyer = null; } dock.classList.remove('away'); }
+async function intro() {
+  if (DDPrefs.motionOff() || !dock.animate) return;
+  dock.classList.add('away');
+  await new Promise((r) => setTimeout(r, 900));
+  if (isOpen() || !dock.classList.contains('away')) return endIntro();
+  flyer = document.createElement('button'); flyer.type = 'button'; flyer.className = 'sg-flyer'; flyer.setAttribute('aria-label', U().open);
+  flyer.innerHTML = `<span class="sg-say">${esc(U().hi)}</span>${orb('happy')}`; flyer.onclick = open; document.body.append(flyer);
+  const el = flyer, m = $('.main').getBoundingClientRect(), x = m.left + m.width / 2 - 42, y = innerHeight / 2 - 42;
+  const at = (px, py, s = '1') => `translate(${px}px, ${py}px) scale(${s})`;
+  const run = (frames, ms) => el.animate(frames, { duration: ms, fill: 'forwards', easing: 'cubic-bezier(.3,.7,.3,1)' }).finished.catch(() => {});
+  await run([{ transform: at(x, innerHeight) }, { transform: at(x, y - 70, '.92,1.1'), offset: 0.55 }, { transform: at(x, y + 8, '1.14,.86'), offset: 0.75 }, { transform: at(x, y - 18), offset: 0.88 }, { transform: at(x, y) }], 950);
+  el.classList.add('talk'); await new Promise((r) => setTimeout(r, 1500)); el.classList.remove('talk');
+  if (flyer !== el) return;
+  const d = dock.getBoundingClientRect(), tx = d.left + d.width / 2 - 42, ty = d.top + d.height / 2 - 42;
+  await run([{ transform: at(x, y) }, { transform: at((x + tx) / 2, Math.min(y, ty) - 60), offset: 0.5 }, { transform: at(tx, ty, String(d.width / 84)) }], 750);
+  endIntro();
+}
+
+labels();
+if (new URLSearchParams(location.search).has('sage')) { history.replaceState(null, '', '/'); open(); } else intro();
+})();
