@@ -4,6 +4,8 @@ register(app, get_session) adds /api/contacts/* and /api/goals/*.
 Like the rest of the dashboard everything lives in the in-memory session (session['ws']): restarting the server resets it.
 
   Contacts - every buyer you have a due with, plus people / businesses you add yourself.
+             The phone number is the buyer's WhatsApp number: it is saved as +91 98765 43210 and is where reminders and chats
+             are delivered (see whatsapp.py).
              Request = creates a normal due for that contact (it shows up on the dashboard, Invoices and Calendar).
              Send    = writes "I paid this contact" as an outgoing transfer on your Calendar.
              Dues Desk never moves real money: UPI / bank apps do that. Both actions only keep your records.
@@ -20,6 +22,7 @@ from datetime import date, datetime, timedelta
 from fastapi.responses import JSONResponse
 
 import dashboard_extras as dx
+from whatsapp import digits as wa_digits, normalize as wa_normalize, wa
 
 MAX_PEOPLE = 60
 MAX_GOALS = 12
@@ -83,7 +86,7 @@ def _contacts(s):
         w['chats'].setdefault(tid, {'id': tid, 'name': name, 'system': False, 'unread': 0, 'sample': False, 'messages': []})
         out.append({'id': tid, 'name': name, 'type': p.get('type', 'person'), 'phone': p.get('phone', ''), 'upi': p.get('upi', ''),
                     'fav': bool(p.get('fav')), 'manual': bool(p.get('manual')), 'owed': round(owed.get(tid, 0), 2),
-                    'dues': count.get(tid, 0), 'late': tid in late, 'sample': tid in sample and not p.get('manual'),
+                    'wa': bool(wa.enabled and wa_digits(p.get('phone'))), 'dues': count.get(tid, 0), 'late': tid in late, 'sample': tid in sample and not p.get('manual'),
                     'last': last.get(tid)})
     out.sort(key=lambda c: (not c['fav'], c['name'].casefold()))
     return {'today': today.isoformat(), 'contacts': out}
@@ -106,6 +109,9 @@ def _check_contact(j):
     kind = j.get('type') if j.get('type') in ('person', 'business') else 'person'
     phone, upi = _clean(j.get('phone'), 20), _clean(j.get('upi'), 60)
     if phone and not re.fullmatch(r'\+?[\d ()-]{7,20}', phone):
+        return None, 'bad_phone'
+    phone = wa_normalize(phone)                          # '98765 43210' -> '+91 98765 43210'; None = not a real number
+    if phone is None:
         return None, 'bad_phone'
     if upi and not re.fullmatch(r'[A-Za-z0-9._-]{2,50}@[A-Za-z]{2,30}', upi):
         return None, 'bad_upi'

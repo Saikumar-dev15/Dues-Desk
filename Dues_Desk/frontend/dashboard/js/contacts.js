@@ -9,6 +9,7 @@
   let C = null;                    // { today, contacts: [...] }
   let sel = null, mode = 'req', amount = '', due = '', reason = '';
   let filter = 'all', q = '';
+  const WA = '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-3.7A8 8 0 1 1 20 12z"/></svg>';
 
   const get = (id) => (C ? C.contacts.find((c) => c.id === id) : null);
   const plusDays = (iso, n) => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return Shell.isoOf(d); };
@@ -114,7 +115,8 @@
         <button class="star" data-fav="${esc(c.id)}" aria-pressed="${c.fav}" aria-label="${esc(t('ct_star'))}" title="${esc(t('ct_star'))}">${I.star}</button>
         ${av(c.name, 'big')}
         <h3>${esc(c.name)}${c.sample ? `<span class="tag-s">${t('ct_sample')}</span>` : ''}</h3>
-        <div class="handle">${esc(c.upi || c.phone || t('ct_no_upi'))}</div>
+        <div class="handle">${esc(c.upi || t('ct_no_upi'))}</div>
+        <div class="wa-line ${c.wa ? 'on' : ''}" title="${esc(c.wa ? t('ct_wa_on') : '')}">${c.phone ? `${WA}${esc(c.phone)}` : esc(t('ct_no_wa'))}</div>
         <span class="kind tag-s" style="margin-left:0">${t(c.type === 'business' ? 'ct_business' : 'ct_person')}</span>
         ${metaLine(c)}
         <div class="acts">
@@ -144,8 +146,9 @@
     const m = modal(`<form class="modal-card" novalidate><h3>${t(c ? 'ct_modal_edit' : 'ct_modal_new')}</h3>
       <label>${t('ct_f_name')}<input class="inp" name="name" maxlength="60" autocomplete="off" value="${esc(c ? c.name : '')}" ${c && !c.manual ? 'disabled' : ''}></label>
       <div><div class="hint" style="margin:0 0 6px;font-weight:500">${t('ct_f_type')}</div><div class="seg2" id="kindSeg"><button type="button" data-k="person">${t('ct_person')}</button><button type="button" data-k="business">${t('ct_business')}</button></div></div>
-      <div class="row2"><label>${t('ct_f_phone')}<input class="inp" name="phone" inputmode="tel" maxlength="20" autocomplete="off" value="${esc(c ? c.phone : '')}"></label>
+      <div class="row2"><label>${t('ct_f_phone')}<input class="inp" name="phone" inputmode="tel" maxlength="20" autocomplete="off" placeholder="+91 98765 43210" value="${esc(c ? c.phone : '')}"></label>
       <label>${t('ct_f_upi')}<input class="inp" name="upi" maxlength="60" autocomplete="off" placeholder="name@bank" value="${esc(c ? c.upi : '')}"></label></div>
+      <p class="wa-note">${t('wa_phone_hint')} ${t('wa_consent')}</p>
       <p class="err" id="cErr" hidden></p>
       <div class="modal-actions">${c && c.manual ? `<button type="button" class="danger-link" id="cDel">${t('ct_delete')}</button>` : ''}<button type="submit" class="btn dark">${t('ct_save')}</button></div></form>`);
     const seg = () => m.el.querySelectorAll('#kindSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === kind)));

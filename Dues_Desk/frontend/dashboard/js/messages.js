@@ -1,6 +1,8 @@
 // Messages page: one chat per buyer, plus a "Dues Desk" chat for notifications.
 // Data comes from /api/messages. Sending text or a file is saved on the server with the rest of your session.
-// Messages are stored inside Dues Desk only: nothing is delivered to the buyer's phone yet (that needs a WhatsApp / SMS provider).
+// WhatsApp: when the buyer has a phone number (Contacts) every message and reminder is also delivered to their WhatsApp,
+// the buyer's replies and the delivery ticks (sent / delivered / read) come back into this chat (see whatsapp.py).
+// The page asks /api/messages/pulse every 3 seconds and reloads the chats only when something changed.
 (() => {
   'use strict';
   const { t, $, esc, api, inr, loc, toast, I, sid, onRender, applyStatic } = Shell;
@@ -12,13 +14,46 @@
     more: '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>',
     back: '<svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg>',
     file: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>',
+    wa: '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 0 1-11.7 7.1L4 20l1-3.7A8 8 0 1 1 20 12z"/></svg>',
+  };
+  const TICK = {
+    sent: '<svg viewBox="0 0 16 12"><path d="m3 6.5 3 3L13 2.5"/></svg>',
+    double: '<svg viewBox="0 0 16 12"><path d="m1 6.5 3 3 6.5-7M6.5 8.5l1 1L14 2.5"/></svg>',
+    failed: '<svg viewBox="0 0 16 12"><path d="M8 1.5v5.5M8 10v.1"/></svg>',
   };
   const EMOJI = ['😀', '😊', '😂', '🙏', '👍', '👌', '🙌', '💯', '✅', '❌', '⏰', '📅', '💰', '💸', '🧾', '📄', '📞', '🤝', '😅', '😢', '🔔', '⭐', '🎉', '❤️'];
   const MAX_FILE = 1_500_000;
 
-  let threads = [], selId = null, filter = 'all', q = '', draft = '', busy = false;
+  let threads = [], selId = null, filter = 'all', q = '', draft = '', busy = false, loaded = false, ver = null;
   const mobile = matchMedia('(max-width: 899px)');
   const get = (id) => threads.find((x) => x.id === id);
+
+  // ---------- WhatsApp helpers ----------
+  const has = (k) => I18N.t(k) !== k;
+  const waErr = (e) => (has('wa_err_' + e.code) ? t('wa_err_' + e.code) : t('msg_fail'));     // why a send was refused
+  const failReason = (err) => (err && has('wa_err_' + err.kind) ? t('wa_err_' + err.kind) : '');
+  const sig = (th) => th.messages.length + '|' + th.messages.map((m) => (m.wa ? m.wa.status : '')).join('');   // changes when a tick changes
+  function ticks(m) {   // ✓ sent, ✓✓ delivered, blue ✓✓ read, ! not delivered (only on messages you sent through WhatsApp)
+    const w = m.from === 'me' && m.wa;
+    if (!w) return '';
+    const icon = TICK[w.status === 'sent' ? 'sent' : w.status === 'failed' ? 'failed' : 'double'];
+    return `<span class="ticks ${esc(w.status)}" role="img" aria-label="${esc(t('wa_' + w.status))}" title="${esc(t('wa_' + w.status))}">${icon}</span>`;
+  }
+  function chip(th) {
+    const w = th.wa;
+    if (!w || !w.linked) return '';
+    const until = w.open && w.until ? t('wa_open_until', { time: clock(new Date(w.until)) }) : '';
+    return `<span class="wa-chip ${w.mode === 'demo' ? 'demo' : ''}" title="${esc(until)}">${SVG.wa}${esc(t(w.mode === 'demo' ? 'wa_chip_demo' : 'wa_chip', { phone: w.phone }))}</span>`;
+  }
+  function banner(th) {   // one short line above the composer that explains what WhatsApp will do with the next message
+    const w = th.wa;
+    if (!w) return '';
+    const box = (cls, txt, btn = '') => `<div class="wa-banner ${cls}"><span>${esc(txt)}</span>${btn}</div>`;
+    if (w.mode === 'off') return box('', t('wa_banner_off'));
+    if (!w.linked) return box('', t('wa_banner_nophone', { name: th.name }), `<a class="wa-btn" href="/contacts">${t('wa_banner_nophone_btn')}</a>`);
+    if (!w.open) return box('warn', t('wa_banner_closed'), th.invoice ? `<button type="button" class="wa-btn" data-act="remind">${t('msg_menu_remind')}</button>` : '');
+    return w.mode === 'demo' ? box('', t('wa_banner_demo')) : '';
+  }
 
   // ---------- helpers ----------
   const avatar = (th, cls = '') => (th.system ? `<span class="av logo-av ${cls}" aria-hidden="true">₹</span>` : Shell.av(th.name, cls));
@@ -66,11 +101,12 @@
   }
 
   function bubble(m) {
-    const d = new Date(m.at), me = m.from === 'me';
+    const d = new Date(m.at), me = m.from === 'me', w = m.wa || {};
     let inner;
     if (m.kind === 'file') inner = `<a class="file" href="/api/messages/file?sid=${encodeURIComponent(sid)}&id=${encodeURIComponent(m.file.id)}" download="${esc(m.file.name)}"><span class="file-ico">${SVG.file}</span><span><b>${esc(m.file.name)}</b><small>${size(m.file.size)}</small></span></a>`;
-    else inner = `${m.kind === 'reminder' ? `<span class="tag-rem">${I.bell}${t('msg_reminder')}</span>` : ''}<p>${esc(text(m))}</p>`;
-    return `<div class="bub ${me ? 'me' : ''}">${inner}<time>${esc(clock(d))}</time></div>`;
+    else inner = `${m.kind === 'reminder' ? `<span class="tag-rem">${I.bell}${t('msg_reminder')}</span>` : ''}${w.quick ? `<span class="tag-quick">${esc(t('wa_quick'))}</span>` : ''}<p>${esc(text(m))}</p>`;
+    const fail = me && w.status === 'failed' ? `<span class="wa-fail">${esc(t('wa_failed_hint', { reason: failReason(w.err) }))}</span>` : '';
+    return `<div class="bub ${me ? 'me' : ''}">${inner}${fail}<time>${esc(clock(d))}${ticks(m)}</time></div>`;
   }
 
   function renderBody(stick) {
@@ -91,20 +127,22 @@
     const th = get(selId), card = $('#msgCard');
     card.classList.toggle('show-chat', !!th && mobile.matches);
     if (!th) { $('#chat').innerHTML = `<p class="chat-empty">${t('msg_none')}</p>`; return; }
-    const off = th.system, canAct = !th.system && th.invoice;
+    const closed = !!(th.wa && th.wa.linked && !th.wa.open);      // WhatsApp: free text only within 24 h of the buyer's last reply
+    const off = th.system || closed, canAct = !th.system && th.invoice;
     $('#chat').innerHTML = `
       <header class="chat-head">
         <button class="icon-btn back" id="back" aria-label="Back">${SVG.back}</button>
         ${avatar(th, 'sm')}
-        <div class="who-c"><b>${esc(th.name)}${th.sample ? `<span class="tag-s">${t('msg_sample')}</span>` : ''}</b>${sub(th)}</div>
+        <div class="who-c"><b>${esc(th.name)}${th.sample ? `<span class="tag-s">${t('msg_sample')}</span>` : ''}</b>${sub(th)}${chip(th)}</div>
         ${canAct ? `<button class="icon-btn" id="more" aria-haspopup="true" aria-expanded="false" aria-label="${esc(t('msg_more'))}">${SVG.more}</button>
         <div class="menu" id="menu" hidden><button data-act="remind">${t('msg_menu_remind')}</button><button data-act="invoice">${t('msg_menu_invoice')}</button></div>` : ''}
       </header>
       <div class="chat-body" id="chatBody"></div>
+      ${banner(th)}
       <div class="composer ${off ? 'off' : ''}" id="composer">
         <button class="tool" id="attach" aria-label="${esc(t('msg_attach'))}" title="${esc(t('msg_attach'))}" ${off ? 'disabled' : ''}>${SVG.clip}</button>
         <input type="file" id="file" hidden>
-        <input type="text" id="msgInput" maxlength="1000" autocomplete="off" placeholder="${esc(off ? t('msg_ph_sys') : t('msg_ph', { name: th.name }))}" value="${esc(draft)}" ${off ? 'disabled' : ''}>
+        <input type="text" id="msgInput" maxlength="1000" autocomplete="off" placeholder="${esc(th.system ? t('msg_ph_sys') : closed ? t('wa_ph_closed') : t('msg_ph', { name: th.name }))}" value="${esc(draft)}" ${off ? 'disabled' : ''}>
         <button class="tool" id="emoji" aria-label="${esc(t('msg_emoji'))}" title="${esc(t('msg_emoji'))}" ${off ? 'disabled' : ''}>${SVG.smile}</button>
         <button class="send" id="send" aria-label="${esc(t('msg_send'))}" ${draft.trim() && !off ? '' : 'disabled'}>${SVG.send}</button>
       </div>`;
@@ -131,7 +169,7 @@
     if (!th || !v || busy) return;
     busy = true; $('#send').disabled = true;
     try { const r = await api('/api/messages/send', { method: 'POST', body: { thread: th.id, text: v } }); draft = ''; $('#msgInput').value = ''; put(r.thread); renderList(); renderBody(true); }
-    catch { toast(t('msg_fail')); }
+    catch (e) { toast(waErr(e)); if (e.code === 'window_closed') load(th.id); }
     busy = false; $('#send').disabled = !$('#msgInput').value.trim();
     $('#msgInput').focus();
   }
@@ -142,7 +180,7 @@
     if (file.size > MAX_FILE) return toast(t('msg_big'));
     const form = new FormData(); form.append('thread', th.id); form.append('file', file, file.name);
     try { const r = await api('/api/messages/file', { method: 'POST', form }); put(r.thread); renderList(); renderBody(true); }
-    catch (e) { toast(e.code === 'too_big' ? t('msg_big') : t('msg_fail')); }
+    catch (e) { toast(e.code === 'too_big' ? t('msg_big') : waErr(e)); if (e.code === 'window_closed') load(th.id); }
   }
 
   async function remind() {
@@ -150,8 +188,9 @@
     if (!th || !th.invoice) return;
     try {
       const r = await api('/api/invoices/remind', { method: 'POST', body: { id: th.invoice, lang: I18N.lang } });
-      await load(r.thread); toast(t('msg_reminded', { buyer: r.buyer }));
-    } catch (e) { toast(e.code === 'paused' ? t('rem_paused') : e.code === 'no_channel' ? t('rem_nochan') : t('msg_fail')); }
+      await load(r.thread);
+      toast(r.via === 'whatsapp' ? t('wa_reminded', { buyer: r.buyer }) : r.via === 'demo' ? t('wa_reminded_demo', { buyer: r.buyer }) : r.via === 'no_phone' ? t('wa_reminded_nophone', { buyer: r.buyer }) : t('msg_reminded', { buyer: r.buyer }));
+    } catch (e) { toast(e.code === 'paused' ? t('rem_paused') : e.code === 'no_channel' ? t('rem_nochan') : waErr(e)); }
   }
 
   // ---------- events ----------
@@ -166,7 +205,7 @@
     if (e.target.closest('#back')) { selId = null; renderList(); renderChat(); return; }
     if (e.target.closest('#more')) { const m = $('#menu'); m.hidden = !m.hidden; $('#more').setAttribute('aria-expanded', !m.hidden); return; }
     const act = e.target.closest('[data-act]');
-    if (act) { $('#menu').hidden = true; if (act.dataset.act === 'remind') remind(); else if (th && th.invoice) location.href = '/invoices?id=' + encodeURIComponent(th.invoice); return; }
+    if (act) { if ($('#menu')) $('#menu').hidden = true; if (act.dataset.act === 'remind') remind(); else if (th && th.invoice) location.href = '/invoices?id=' + encodeURIComponent(th.invoice); return; }
     if (e.target.closest('#send')) send();
     else if (e.target.closest('#attach')) $('#file').click();
     else if (e.target.closest('#emoji')) {
@@ -191,14 +230,21 @@
   // ---------- loading ----------
   async function load(keep) {
     try {
-      const r = await api('/api/messages'), before = get(selId);
+      const r = await api('/api/messages'), before = get(selId), unreadBefore = new Map(threads.map((x) => [x.id, x.unread]));
       threads = r.threads; sortThreads();
       if (keep) selId = keep;
       const now = get(selId);
       if (selId && !now) selId = null;
-      const fresh = now && (!before || before.messages.length !== now.messages.length);
+      if (loaded) {   // a buyer wrote back while you look at another chat
+        for (const x of threads) if (!x.system && x.id !== selId && x.unread > (unreadBefore.get(x.id) ?? 0)) toast(t('wa_new_reply', { name: x.name }), { label: t('wa_view'), fn: () => open(x.id) });
+      }
+      loaded = true;
+      const same = now && before && before.id === now.id;
+      const fresh = now && (!before || sig(before) !== sig(now));                      // new message or a tick moved
+      const headChanged = same && JSON.stringify(before.wa) !== JSON.stringify(now.wa);   // the 24-hour window opened or closed
       renderList();
-      if (fresh && $('#chatBody') && before && before.id === now.id) { if (now.unread) { now.unread = 0; api('/api/messages/read', { method: 'POST', body: { thread: now.id } }).catch(() => {}); renderList(); } renderBody(false); }
+      if (headChanged) { if (now.unread) { now.unread = 0; api('/api/messages/read', { method: 'POST', body: { thread: now.id } }).catch(() => {}); renderList(); } renderChat(); }
+      else if (fresh && $('#chatBody') && same) { if (now.unread) { now.unread = 0; api('/api/messages/read', { method: 'POST', body: { thread: now.id } }).catch(() => {}); renderList(); } renderBody(false); }
       else if (!before || before.id !== selId || keep) renderChat();
     } catch { toast(t('err')); }
   }
@@ -211,6 +257,13 @@
     else if (!mobile.matches && threads.length) open((threads.find((x) => x.unread && !x.system) || threads[0]).id);
     else render();
   })();
-  setInterval(() => { if (!document.hidden) load(); }, 30000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+
+  // real time: a tiny request every 3 seconds; the full chat list is fetched only when the number it returns has moved
+  async function pulse() {
+    if (document.hidden) return;
+    try { const p = await api('/api/messages/pulse'); if (ver !== null && p.v !== ver) await load(); ver = p.v; } catch { /* offline: try again in 3 s */ }
+  }
+  setInterval(pulse, 3000);
+  setInterval(() => { if (!document.hidden) load(); }, 30000);   // safety net: a new buyer chat from another page
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { load(); pulse(); } });
 })();

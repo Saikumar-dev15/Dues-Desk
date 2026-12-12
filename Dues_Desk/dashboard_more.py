@@ -18,6 +18,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 import dashboard_extras as dx
+from whatsapp import normalize as wa_normalize, wa    
 
 TIERS = (('silver', 0, 1), ('gold', 500, 2), ('platinum', 1500, 3))   # name, points needed, challenges you can run at once
 POINTS = {'added': 5, 'reminder': 10, 'ontime': 100, 'recovered': 150}
@@ -67,7 +68,7 @@ def _settings_view(s):
     st = dx._settings(s)
     return {'profile': st['profile'], 'upi': st['upi'], 'banks': [_bank_view(b) for b in st['banks']], 'paused': st['paused'],
             'target': st['target'], 'controls': st['controls'], 'channels': st['channels'], 'safety': st['safety'],
-            'live': sorted(LIVE_CHANNELS), 'collectedMonth': _collected_month(s)}
+            'live': sorted(LIVE_CHANNELS | ({'whatsapp'} if wa.enabled else set())), 'whatsappMode': wa.mode, 'collectedMonth': _collected_month(s)}
 
 
 def payments(s):
@@ -259,6 +260,9 @@ def register(app, get_session):
             return _fail('bad_sid')
         email, phone = _clean(j.get('email'), 80), _clean(j.get('phone'), 20)
         if email and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+', email) or phone and not re.fullmatch(r'\+?[\d ()-]{7,20}', phone):
+            return _fail('bad_input')
+        phone = wa_normalize(phone)            # your own number, saved as +91 98765 43210; shown to buyers inside reminders
+        if phone is None:
             return _fail('bad_input')
         dx._settings(s)['profile'] = {'name': _clean(j.get('name'), 60), 'shop': _clean(j.get('shop'), 60), 'email': email, 'phone': phone, 'location': _clean(j.get('location'), 60)}
         return _settings_view(s)

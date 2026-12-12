@@ -24,6 +24,7 @@ from dashboard import build as build_dashboard  # noqa: E402  (numbers for the d
 import dashboard_extras  # noqa: E402  (Calendar, Messages and Invoices pages, see dashboard_extras.py)
 import dashboard_more  # noqa: E402  (Activity, Manage, Program, Account and Reports pages, see dashboard_more.py)
 import dashboard_people  # noqa: E402  (Contacts and Goals pages, see dashboard_people.py)
+import whatsapp   # noqa: E402  (real WhatsApp delivery + the webhook for buyer replies, see whatsapp.py)
 
 sarvam = Sarvam(BASE / '.cache' / 'tts')
 SESSIONS = {}  # sid -> conversation state (in memory)
@@ -812,6 +813,7 @@ def invoices_page():
 dashboard_extras.register(app, get_session, reminder_text)  # /api/calendar, /api/messages, /api/invoices
 dashboard_more.register(app, get_session)  # /api/settings, /api/activity, /api/program, /api/account, /api/reports
 dashboard_people.register(app, get_session)  # /api/contacts, /api/goals
+whatsapp.register(app, lambda: SESSIONS)  # /webhook/whatsapp (Meta calls it), /api/whatsapp/status
 
 @app.get('/contacts')  # buyers + people you add: request a payment, note a payment you made
 def contacts_page():

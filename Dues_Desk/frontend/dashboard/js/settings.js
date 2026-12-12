@@ -64,7 +64,7 @@
         ${CONTROLS.map(([k, ic]) => row(ic, t('ctl_' + k), t('ctl_' + k + '_d'), sw(S.controls[k], `data-g="controls" data-k="${k}"`, t('ctl_' + k)))).join('')}
       </div></div>
       <div class="set-block"><h3>${t('mg_channels')} <span class="tag-s">${t('mg_of', { n: on, total: CHANNELS.length })}</span></h3><p class="hint">${t('mg_channels_sub')}</p><div class="ctl-list">
-        ${CHANNELS.map((k) => row(I[k === 'chat' ? 'chat' : k === 'alerts' ? 'bell' : k === 'email' ? 'messages' : k === 'voice' ? 'voice' : 'send'], t('ch_' + k), t(LIVE.includes(k) ? 'ch_live' : 'ch_setup'), sw(S.channels[k], `data-g="channels" data-k="${k}"`, t('ch_' + k)))).join('')}
+        ${CHANNELS.map((k) => row(I[k === 'chat' ? 'chat' : k === 'alerts' ? 'bell' : k === 'email' ? 'messages' : k === 'voice' ? 'voice' : 'send'], t('ch_' + k), t((S.live || LIVE).includes(k) ? 'ch_live' : 'ch_setup'), sw(S.channels[k], `data-g="channels" data-k="${k}"`, t('ch_' + k)))).join('')}
       </div></div>`;
   }
 

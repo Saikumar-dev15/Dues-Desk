@@ -12,6 +12,10 @@ How the three sections connect to your dues:
 
 Invoice amounts: the due amount is the TOTAL the buyer owes (tax included), so an invoice always equals its due.
 Subtotal and tax are worked out from it with TAX_RATE.
+
+WhatsApp: when a buyer has a phone number (Contacts page) and the WhatsApp channel is on, messages and reminders are also
+delivered to the buyer's WhatsApp by whatsapp.py, and the buyer's replies and delivery ticks come back into the same chat.
+Without a WhatsApp connection (no keys in .env) everything behaves as before: chats stay inside Dues Desk.
 """
 import hashlib
 import re
@@ -21,6 +25,8 @@ from urllib.parse import quote
 
 from fastapi import File, Form, UploadFile
 from fastapi.responses import JSONResponse, Response
+
+from whatsapp import WAError, render as wa_render, reminder_params, touch, wa
 
 TAX_RATE = 0.05                  # shown as "Tax (5%)" on every invoice
 MAX_FILE = 1_500_000             # bytes per chat attachment
@@ -68,7 +74,7 @@ def _settings(s):
             'profile': {'name': '', 'shop': '', 'email': '', 'phone': '', 'location': ''},
             'upi': '', 'banks': [], 'paused': False, 'target': 100000,
             'controls': {'remindDue': True, 'includeUpi': True, 'smartTone': True},
-            'channels': {'whatsapp': False, 'sms': False, 'voice': False, 'email': False, 'chat': True, 'alerts': True},
+            'channels': {'whatsapp': wa.enabled, 'sms': False, 'voice': False, 'email': False, 'chat': True, 'alerts': True},
             'safety': {'confirmPaid': False, 'confirmRemind': False, 'maskNumbers': True}}
     return st
 
@@ -150,7 +156,7 @@ def _thread_view(c, s, full):
     late = max([(today - d['date'].date()).days for d in mine] + [0])
     v = {'id': c['id'], 'name': c['name'], 'system': c['system'], 'unread': c['unread'], 'sample': c['sample'],
          'owed': round(sum(d['amount'] for d in mine), 2), 'late': max(0, late), 'invoice': mine[0]['id'] if mine else None,
-         'last': c['messages'][-1] if c['messages'] else None}
+         'last': c['messages'][-1] if c['messages'] else None, 'wa': wa.thread_info(s, c)}
     if full:
         v['messages'] = c['messages']
     return v
@@ -253,21 +259,29 @@ def register(app, get_session, reminder_text):
         s = session(sid)
         return {'threads': _all_threads(s)} if s else _fail('bad_sid')
 
+    @app.get('/api/messages/pulse')
+    def messages_pulse(sid: str):
+        """A number that changes whenever any chat changes (new reply, new tick). The Messages page asks every few seconds."""
+        s = session(sid)
+        return {'v': _ws(s).get('v', 0)} if s else _fail('bad_sid')
+
     @app.post('/api/messages/read')
-    def messages_read(j: dict):
+    async def messages_read(j: dict):
         s = session(j.get('sid'))
         c = _ws(s)['chats'].get(j.get('thread')) if s and _prepare(s) is not None else None
         if not c:
             return _fail('not_found', 404)
         c['unread'] = 0
+        await wa.mark_read(c)
         return {'ok': True}
 
     @app.post('/api/messages/send')
-    def messages_send(j: dict):
+    async def messages_send(j: dict):
         s = session(j.get('sid'))
         if not s:
             return _fail('bad_sid')
-        c = _prepare(s)['chats'].get(j.get('thread'))
+        w = _prepare(s)
+        c = w['chats'].get(j.get('thread'))
         text = str(j.get('text') or '').strip()[:1000]
         if not c:
             return _fail('not_found', 404)
@@ -275,7 +289,16 @@ def register(app, get_session, reminder_text):
             return _fail('read_only', 403)   # the Dues Desk chat only carries notifications
         if not text:
             return _fail('empty')
-        c['messages'].append({'id': _id('m'), 'from': 'me', 'kind': 'text', 'text': text, 'at': _iso(datetime.now())})
+        msg = {'id': _id('m'), 'from': 'me', 'kind': 'text', 'text': text, 'at': _iso(datetime.now())}
+        info = wa.thread_info(s, c)
+        if info and info['linked']:
+            try:
+                await wa.send_text(j['sid'], s, c, msg)      # delivered to the buyer's WhatsApp, then saved in this chat
+            except WAError as e:
+                return _fail(e.code, e.http)
+        else:
+            c['messages'].append(msg)
+            touch(w)
         return {'thread': _thread_view(c, s, True)}
 
     @app.post('/api/messages/file')
@@ -296,8 +319,17 @@ def register(app, get_session, reminder_text):
             return _fail('too_many', 409)
         name = re.sub(r'[\x00-\x1f\\/]+', '_', (file.filename or 'file')).strip()[-80:] or 'file'
         fid = _id('f')
+        msg = {'id': _id('m'), 'from': 'me', 'kind': 'file', 'file': {'id': fid, 'name': name, 'size': len(data)}, 'at': _iso(datetime.now())}
+        info = wa.thread_info(s, c)
+        if info and info['linked']:
+            try:
+                await wa.send_file(sid, s, c, msg, name, data)
+            except WAError as e:
+                return _fail(e.code, e.http)
+        else:
+            c['messages'].append(msg)
+            touch(w)
         w['files'][fid] = {'name': name, 'data': data}
-        c['messages'].append({'id': _id('m'), 'from': 'me', 'kind': 'file', 'file': {'id': fid, 'name': name, 'size': len(data)}, 'at': _iso(datetime.now())})
         return {'thread': _thread_view(c, s, True)}
 
     @app.get('/api/messages/file')
@@ -369,7 +401,7 @@ def register(app, get_session, reminder_text):
         return _invoices(s)
 
     @app.post('/api/invoices/remind')
-    def invoices_remind(j: dict):
+    async def invoices_remind(j: dict):
         s = session(j.get('sid'))
         if not s:
             return _fail('bad_sid')
@@ -380,16 +412,34 @@ def register(app, get_session, reminder_text):
         st = _settings(s)
         if st['paused']:
             return _fail('paused', 409)            # "Pause reminders" on the Manage page
-        if not st['channels'].get('chat', True):
-            return _fail('no_channel', 409)        # the In-app chat channel is switched off
+        c = w['chats'][_thread_id(d['buyer'])]
+        want_wa = bool(st['channels'].get('whatsapp')) and wa.enabled
+        linked = want_wa and bool(wa.thread_info(s, c)['linked'])
+        if not st['channels'].get('chat', True) and not want_wa:
+            return _fail('no_channel', 409)        # both the In-app chat and the WhatsApp channel are switched off
+        if want_wa and not linked and not st['channels'].get('chat', True):
+            return _fail('no_phone', 409)          # WhatsApp is the only channel but this buyer has no phone number yet
         lang = j.get('lang') if j.get('lang') in ('hi', 'en') else 'hi'
         late = max(0, (date.today() - d['date'].date()).days)
-        text = reminder_text(lang, _tone(late) if st['controls']['smartTone'] else 'gentle', d)
-        if st['controls']['includeUpi']:
-            text += '\nUPI: ' + (st['upi'] or 'demo@upi')   # your saved UPI id; the demo one until you add yours
-        c = w['chats'][_thread_id(d['buyer'])]
-        c['messages'].append({'id': _id('m'), 'from': 'me', 'kind': 'reminder', 'text': text, 'at': _iso(datetime.now()),
-                              'amount': d['amount'], 'invoice': d['id'], 'number': d['inv']})
+        tone = _tone(late) if st['controls']['smartTone'] else 'gentle'
+        msg = {'id': _id('m'), 'from': 'me', 'kind': 'reminder', 'at': _iso(datetime.now()), 'amount': d['amount'], 'invoice': d['id'], 'number': d['inv']}
+        result = 'chat'
+        if linked:
+            params = reminder_params(lang, d, st)      # the buyer gets the approved template; the chat shows the very same words
+            msg['text'] = wa_render(lang, tone, params)
+            try:
+                await wa.send_reminder(j['sid'], s, c, msg, lang, tone, params)
+            except WAError as e:
+                return _fail(e.code, e.http)
+            result = 'whatsapp' if wa.mode == 'live' else 'demo'
+        else:
+            text = reminder_text(lang, tone, d)
+            if st['controls']['includeUpi']:
+                text += '\nUPI: ' + (st['upi'] or 'demo@upi')   # your saved UPI id; the demo one until you add yours
+            msg['text'] = text
+            c['messages'].append(msg)
+            touch(w)
+            result = 'no_phone' if want_wa else 'chat'
         d['reminded_at'] = datetime.now()
         _note(w, 'note_reminded', number=d['inv'], buyer=d['buyer'])
-        return {'thread': c['id'], 'buyer': d['buyer']}
+        return {'thread': c['id'], 'buyer': d['buyer'], 'via': result}

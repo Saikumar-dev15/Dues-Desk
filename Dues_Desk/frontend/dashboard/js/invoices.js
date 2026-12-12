@@ -98,7 +98,7 @@
 
   // ---------- actions ----------
   const safe = (k) => !!(Shell.settings && Shell.settings.safety[k]);   // Account > Safety checks
-  const refused = (e) => (e.code === 'paused' ? t('rem_paused') : e.code === 'no_channel' ? t('rem_nochan') : t('inv_err'));
+  const refused = (e) => (e.code === 'paused' ? t('rem_paused') : e.code === 'no_channel' ? t('rem_nochan') : I18N.t('wa_err_' + e.code) !== 'wa_err_' + e.code ? t('wa_err_' + e.code) : t('inv_err'));
   async function markPaid(inv) {
     if (safe('confirmPaid') && !confirm(t('safe_ask_paid', { number: inv.number, amount: inv2(inv.total) }))) return;
     if (busy) return; busy = true;
@@ -117,7 +117,7 @@
     if (busy) return; busy = true;
     try {
       const r = await api('/api/invoices/remind', { method: 'POST', body: { id: inv.id, lang: I18N.lang } });
-      toast(t('msg_reminded', { buyer: r.buyer }), { label: t('inv_open_chat'), fn: () => { location.href = '/messages?thread=' + encodeURIComponent(r.thread); } });
+      toast(t(r.via === 'whatsapp' ? 'wa_reminded' : r.via === 'demo' ? 'wa_reminded_demo' : r.via === 'no_phone' ? 'wa_reminded_nophone' : 'msg_reminded', { buyer: r.buyer }), { label: t('inv_open_chat'), fn: () => { location.href = '/messages?thread=' + encodeURIComponent(r.thread); } });
     } catch (e) { toast(refused(e)); }
     busy = false;
   }
