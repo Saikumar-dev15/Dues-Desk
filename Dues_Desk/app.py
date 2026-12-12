@@ -851,6 +851,10 @@ def account_page():
 def reports_page():
     return page(FRONTEND / 'dashboard' / 'reports.html')
 
+@app.get('/whatsapp')  # connect WhatsApp: paste your Meta keys, test them, submit the reminder templates
+def whatsapp_page():
+    return page(FRONTEND / 'dashboard' / 'whatsapp.html')
+
 @app.get('/api/dashboard')
 def api_dashboard(sid: str):  # read-only: the dashboard shows the same dues the voice page keeps for this session id
     s = get_session(sid)

@@ -13,8 +13,8 @@ What the buyer sees
   who the reminder is from.
 
 Modes (decided by the .env file, see .env.example)
-  live  WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set: real messages go out through Meta.
-  demo  WHATSAPP_DEMO=1: nothing leaves the server; delivery ticks are simulated. For trying the screens.
+  demo  WHATSAPP_DEMO=1: nothing leaves the server; delivery ticks are simulated. For trying the screens. It wins over live.
+  live  WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set (and WHATSAPP_DEMO is empty): real messages go out through Meta.
   off   neither: chats stay inside Dues Desk, exactly like before.
 
 Like the rest of the app, chats live in the in-memory session (session['ws']). Restarting the server clears them, and so
@@ -28,10 +28,12 @@ import logging
 import mimetypes
 import os
 import re
+import secrets
 import time
 import uuid
 from collections import OrderedDict, deque
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import httpx
 from fastapi import Request
@@ -39,6 +41,7 @@ from fastapi.responses import JSONResponse, PlainTextResponse
 
 log = logging.getLogger('dues-desk.whatsapp')
 
+ENV_PATH = Path(__file__).resolve().parent / '.env'   # the connect page writes your keys here
 SUPPORT = 'dues-desk'                 # id of the notifications chat (same as dashboard_extras.SUPPORT)
 WINDOW = timedelta(hours=24)          # free-text replies are allowed this long after the buyer's last message
 RANK = {'queued': 0, 'sent': 1, 'delivered': 2, 'read': 3}
@@ -222,6 +225,8 @@ class WhatsApp:
         self.hour = {}                        # sid -> send times (rate limit)
         self.tpl_log = {}                     # phone -> reminder times (rate limit)
         self.tasks = set()
+        self.last_webhook = None              # when Meta last called POST /webhook/whatsapp (signed)
+        self.last_verify = None               # when Meta last completed the webhook handshake
 
     # ----- config (read on every use, so editing .env + restart is enough) -----
     token = property(lambda self: _env('WHATSAPP_TOKEN'))
@@ -233,9 +238,9 @@ class WhatsApp:
 
     @property
     def mode(self):
-        if self.token and self.phone_id:
-            return 'live'
-        return 'demo' if _env('WHATSAPP_DEMO').lower() in ('1', 'true', 'yes') else 'off'
+        if _env('WHATSAPP_DEMO').lower() in ('1', 'true', 'yes'):
+            return 'demo'                   # the test-mode switch wins, even when keys are saved: nothing leaves the server
+        return 'live' if self.token and self.phone_id else 'off'
 
     enabled = property(lambda self: self.mode != 'off')
 
@@ -523,7 +528,52 @@ wa = WhatsApp()
 
 
 # =====================================================================================================================
-# routes: the two URLs Meta calls
+# the "Connect WhatsApp" page: save keys into .env, test them, check / submit the templates
+# =====================================================================================================================
+def save_env(updates):
+    """Put KEY=value lines into .env (keeps every other line, and the file's own line endings) and use them right away."""
+    text = ENV_PATH.read_bytes().decode('utf-8') if ENV_PATH.exists() else ''     # bytes, so Windows line endings are seen
+    nl = '\r\n' if '\r\n' in text else '\n'
+    lines, done = text.splitlines(), set()
+    for i, line in enumerate(lines):
+        m = re.match(r'\s*([A-Z0-9_]+)\s*=', line)
+        if m and m.group(1) in updates:
+            lines[i] = f'{m.group(1)}={updates[m.group(1)]}'
+            done.add(m.group(1))
+    lines += [f'{k}={v}' for k, v in updates.items() if k not in done]
+    ENV_PATH.write_bytes((nl.join(lines) + nl).encode('utf-8'))
+    for k, v in updates.items():
+        os.environ[k] = v
+
+
+def _local(request):
+    """The connect page can change secrets, so it only answers the computer that runs Dues Desk."""
+    return (request.client.host if request.client else '') in ('127.0.0.1', '::1', 'localhost', 'testclient')
+
+
+def _config(request):
+    return {'mode': wa.mode, 'local': _local(request), 'tokenSet': bool(wa.token), 'phoneId': wa.phone_id, 'wabaId': wa.waba_id,
+            'secretSet': bool(wa.secret), 'verifyToken': wa.verify, 'webhookPath': '/webhook/whatsapp',
+            'lastWebhook': wa.last_webhook, 'lastVerify': wa.last_verify}
+
+
+async def _template_status():
+    got = await wa._graph('GET', f'{wa.waba_id}/message_templates', params={'fields': 'name,language,status', 'limit': 100})
+    have = {(t['name'], t['language']): t['status'] for t in got.get('data', [])}
+    return [{'name': d['name'], 'language': d['language'], 'status': have.get((d['name'], d['language']), 'NOT_SUBMITTED')} for d in template_defs()]
+
+
+def _why(e):
+    """A WAError from a connection test -> one short word the page can explain."""
+    if e.code == 'bad_token':
+        return 'bad_token'
+    if e.code == 'wa_error' and e.graph_code in (100, 33):
+        return 'bad_id'
+    return e.code
+
+
+# =====================================================================================================================
+# routes: the two URLs Meta calls, and the connect page
 # =====================================================================================================================
 def register(app, get_sessions):
     """Adds GET/POST /webhook/whatsapp (Meta) and GET /api/whatsapp/status (the browser)."""
@@ -533,6 +583,7 @@ def register(app, get_sessions):
     async def webhook_verify(request: Request):
         q = request.query_params       # Meta calls this once, when you press "Verify and save" in the app dashboard
         if q.get('hub.mode') == 'subscribe' and wa.verify and hmac.compare_digest(q.get('hub.verify_token', ''), wa.verify):
+            wa.last_verify = _iso(datetime.now())
             return PlainTextResponse(q.get('hub.challenge', ''))
         return PlainTextResponse('forbidden', status_code=403)
 
@@ -542,6 +593,7 @@ def register(app, get_sessions):
         if not wa.signature_ok(raw, request.headers.get('x-hub-signature-256')):
             log.warning('WhatsApp webhook rejected: bad or missing signature (is WHATSAPP_APP_SECRET set?)')
             return PlainTextResponse('bad signature', status_code=403)
+        wa.last_webhook = _iso(datetime.now())
         try:
             payload = json.loads(raw)
         except ValueError:
@@ -555,3 +607,78 @@ def register(app, get_sessions):
     @app.get('/api/whatsapp/status')
     def whatsapp_status():
         return JSONResponse({'mode': wa.mode})
+
+    # ----- the "Connect WhatsApp" page (/whatsapp) -----
+    @app.get('/api/whatsapp/config')
+    def config_get(request: Request):
+        return _config(request)
+
+    @app.post('/api/whatsapp/config')
+    async def config_set(request: Request):
+        if not _local(request):
+            return JSONResponse({'error': 'local_only'}, status_code=403)
+        try:
+            j = await request.json()
+        except ValueError:
+            return JSONResponse({'error': 'bad_input'}, status_code=400)
+        if j.get('demo') is True:                                   # back to test mode: nothing is sent to phones
+            save_env({'WHATSAPP_DEMO': '1'})
+            return _config(request)
+        token, phone_id, waba = str(j.get('token') or '').strip(), re.sub(r'\s', '', str(j.get('phoneId') or '')), re.sub(r'\s', '', str(j.get('wabaId') or ''))
+        secret = str(j.get('secret') or '').strip()
+        if (token and not re.fullmatch(r'[\w.\-]{20,600}', token)) or not re.fullmatch(r'\d{8,20}', phone_id) or not re.fullmatch(r'\d{8,20}', waba) \
+                or (secret and not re.fullmatch(r'[0-9a-fA-F]{16,64}', secret)) or (not token and not wa.token):
+            return JSONResponse({'error': 'bad_input'}, status_code=400)
+        up = {'WHATSAPP_PHONE_NUMBER_ID': phone_id, 'WHATSAPP_WABA_ID': waba, 'WHATSAPP_DEMO': ''}
+        if token:
+            up['WHATSAPP_TOKEN'] = token
+        if secret:
+            up['WHATSAPP_APP_SECRET'] = secret
+        if not wa.verify:
+            up['WHATSAPP_VERIFY_TOKEN'] = secrets.token_urlsafe(24)
+        save_env(up)
+        return _config(request)
+
+    @app.get('/api/whatsapp/test')
+    async def config_test():
+        """Asks Meta who this token and phone number id are. Proves the keys work before anyone presses Remind."""
+        if wa.mode != 'live':
+            return {'ok': False, 'reason': 'not_connected'}
+        try:
+            j = await wa._graph('GET', wa.phone_id, params={'fields': 'display_phone_number,verified_name,name_status,quality_rating,messaging_limit_tier'})
+        except WAError as e:
+            return {'ok': False, 'reason': _why(e), 'detail': e.detail}
+        return {'ok': True, 'number': j.get('display_phone_number'), 'name': j.get('verified_name'), 'nameStatus': j.get('name_status'),
+                'quality': j.get('quality_rating'), 'tier': j.get('messaging_limit_tier')}
+
+    @app.get('/api/whatsapp/templates')
+    async def templates_get():
+        if wa.mode != 'live' or not wa.waba_id:
+            return {'ok': False, 'reason': 'not_connected', 'templates': [{'name': d['name'], 'language': d['language'], 'status': 'NOT_SUBMITTED'} for d in template_defs()]}
+        try:
+            return {'ok': True, 'templates': await _template_status()}
+        except WAError as e:
+            return {'ok': False, 'reason': _why(e), 'detail': e.detail, 'templates': []}
+
+    @app.post('/api/whatsapp/templates')
+    async def templates_submit(request: Request):
+        """Sends the 6 reminder templates that are not on Meta yet. Meta then reviews them (minutes to a day)."""
+        if not _local(request):
+            return JSONResponse({'error': 'local_only'}, status_code=403)
+        if wa.mode != 'live' or not wa.waba_id:
+            return JSONResponse({'error': 'not_connected'}, status_code=409)
+        try:
+            have = {(t['name'], t['language']) for t in await _template_status() if t['status'] != 'NOT_SUBMITTED'}
+        except WAError as e:
+            return JSONResponse({'error': _why(e), 'detail': e.detail}, status_code=502)
+        results = []
+        for d in template_defs():
+            if (d['name'], d['language']) in have:
+                results.append({'name': d['name'], 'language': d['language'], 'result': 'exists'})
+                continue
+            try:
+                await wa._graph('POST', f'{wa.waba_id}/message_templates', json=d)
+                results.append({'name': d['name'], 'language': d['language'], 'result': 'submitted'})
+            except WAError as e:
+                results.append({'name': d['name'], 'language': d['language'], 'result': 'failed', 'detail': e.detail})
+        return {'results': results, 'templates': await _template_status()}

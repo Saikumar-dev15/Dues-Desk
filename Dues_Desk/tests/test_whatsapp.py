@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as dd
-import Dues_Desk.whatsapp as W
+import whatsapp as W
 
 PHONE = '98765 43210'          # Ramesh Textiles (sample buyer)
 WA_ID = '919876543210'
@@ -232,3 +232,109 @@ def test_template_files_match_what_is_sent():
         assert body['text'].count('{{') == 7 and not body['text'].startswith('{{') and not body['text'].rstrip().endswith('}}')
         assert len(body['example']['body_text'][0]) == 7
         assert all(len(b['text']) <= 25 for b in d['components'][2]['buttons'])
+
+
+# ---------- the Connect WhatsApp page ----------
+@pytest.fixture()
+def connect(client, monkeypatch, tmp_path):
+    saved = {k: v for k, v in __import__('os').environ.items() if k.startswith('WHATSAPP_')}
+    for k in list(saved):
+        monkeypatch.delenv(k, raising=False)
+    env = tmp_path / '.env'
+    env.write_bytes(b'SARVAM_API_KEY=abc\r\n# note\r\nWHATSAPP_DEMO=1\r\nWHATSAPP_TOKEN=   # paste here\r\n')
+    monkeypatch.setattr(W, 'ENV_PATH', env)
+    yield client, env
+    import os
+    for k in [k for k in os.environ if k.startswith('WHATSAPP_')]:
+        del os.environ[k]
+    os.environ.update(saved)
+
+
+TOKEN = 'EAAG' + 'x' * 40
+
+
+def test_connect_saves_keys_into_env_and_goes_live(connect):
+    c, env = connect
+    assert c.get('/api/whatsapp/config').json()['mode'] == 'off'
+    r = c.post('/api/whatsapp/config', json={'token': TOKEN, 'phoneId': '1234567890', 'wabaId': '9876543210', 'secret': 'a' * 32})
+    cfg = r.json()
+    assert r.status_code == 200 and cfg['mode'] == 'live' and cfg['tokenSet'] and cfg['secretSet'] and len(cfg['verifyToken']) >= 20
+    assert TOKEN not in r.text and 'a' * 32 not in r.text                    # secrets are never sent back
+    raw = env.read_bytes().decode()
+    assert '\r\n' in raw and 'SARVAM_API_KEY=abc' in raw and '# note' in raw     # other lines and Windows line endings survive
+    assert f'WHATSAPP_TOKEN={TOKEN}' in raw and 'WHATSAPP_DEMO=\r\n' in raw and raw.count('WHATSAPP_TOKEN') == 1
+
+
+def test_connect_rejects_bad_input_and_remote_callers(connect, monkeypatch):
+    c, env = connect
+    for body in ({'token': 'short', 'phoneId': '1234567890', 'wabaId': '9876543210'}, {'token': TOKEN, 'phoneId': 'abc', 'wabaId': '9876543210'},
+                 {'token': '', 'phoneId': '1234567890', 'wabaId': '9876543210'}):
+        assert c.post('/api/whatsapp/config', json=body).status_code == 400
+    monkeypatch.setattr(W, '_local', lambda request: False)
+    assert c.post('/api/whatsapp/config', json={'token': TOKEN, 'phoneId': '1234567890', 'wabaId': '9876543210'}).status_code == 403
+    assert c.post('/api/whatsapp/templates').status_code == 403
+    assert b'WHATSAPP_TOKEN=   #' in env.read_bytes()                            # nothing was written
+
+
+def test_connect_test_button_reports_who_you_are_or_why_not(connect, monkeypatch):
+    c, _ = connect
+    assert c.get('/api/whatsapp/test').json() == {'ok': False, 'reason': 'not_connected'}
+    c.post('/api/whatsapp/config', json={'token': TOKEN, 'phoneId': '1234567890', 'wabaId': '9876543210'})
+
+    async def good(method, path, **kw):
+        return {'display_phone_number': '+1 555 000 1111', 'verified_name': 'Test Number', 'name_status': 'APPROVED', 'quality_rating': 'GREEN'}
+    monkeypatch.setattr(W.wa, '_graph', good)
+    r = c.get('/api/whatsapp/test').json()
+    assert r['ok'] and r['number'] == '+1 555 000 1111' and r['name'] == 'Test Number'
+
+    async def expired(*a, **k):
+        raise W.WAError('bad_token', 'expired', 190)
+    monkeypatch.setattr(W.wa, '_graph', expired)
+    assert c.get('/api/whatsapp/test').json()['reason'] == 'bad_token'
+
+    async def wrong_id(*a, **k):
+        raise W.WAError('wa_error', 'Unsupported get request', 100)
+    monkeypatch.setattr(W.wa, '_graph', wrong_id)
+    assert c.get('/api/whatsapp/test').json()['reason'] == 'bad_id'
+
+
+def test_connect_templates_list_and_submit_only_the_missing_ones(connect, monkeypatch):
+    c, _ = connect
+    c.post('/api/whatsapp/config', json={'token': TOKEN, 'phoneId': '1234567890', 'wabaId': '9876543210'})
+    posted = []
+
+    async def graph(method, path, **kw):
+        if method == 'GET':
+            return {'data': [{'name': 'dd_reminder_gentle_en', 'language': 'en', 'status': 'APPROVED'}] + [{'name': n, 'language': l, 'status': 'PENDING'} for n, l in posted]}
+        posted.append((kw['json']['name'], kw['json']['language']))
+        return {'id': '1'}
+    monkeypatch.setattr(W.wa, '_graph', graph)
+    before = c.get('/api/whatsapp/templates').json()['templates']
+    assert [t['status'] for t in before].count('NOT_SUBMITTED') == 5 and before[0]['status'] == 'APPROVED'
+    r = c.post('/api/whatsapp/templates').json()
+    assert len(posted) == 5 and ('dd_reminder_gentle_en', 'en') not in posted
+    assert sorted(x['result'] for x in r['results']).count('submitted') == 5 and all(t['status'] != 'NOT_SUBMITTED' for t in r['templates'])
+
+
+def test_webhook_handshake_and_calls_are_remembered_for_the_page(connect):
+    c, _ = connect
+    c.post('/api/whatsapp/config', json={'token': TOKEN, 'phoneId': '1234567890', 'wabaId': '9876543210', 'secret': 'b' * 32})
+    vt = c.get('/api/whatsapp/config').json()['verifyToken']
+    assert c.get('/webhook/whatsapp', params={'hub.mode': 'subscribe', 'hub.verify_token': vt, 'hub.challenge': '42'}).text == '42'
+    body = b'{"entry": []}'
+    sig = 'sha256=' + hmac.new(b'b' * 32, body, hashlib.sha256).hexdigest()
+    assert c.post('/webhook/whatsapp', content=body, headers={'x-hub-signature-256': sig}).status_code == 200
+    cfg = c.get('/api/whatsapp/config').json()
+    assert cfg['lastVerify'] and cfg['lastWebhook']
+
+
+def test_connect_page_is_served(client):
+    assert client.get('/whatsapp').status_code == 200 and 'whatsapp-connect.js' in client.get('/whatsapp').text
+
+
+def test_test_mode_switch_wins_over_saved_keys_and_saving_again_goes_live(connect):
+    c, _ = connect
+    body = {'token': TOKEN, 'phoneId': '1234567890', 'wabaId': '9876543210'}
+    assert c.post('/api/whatsapp/config', json=body).json()['mode'] == 'live'
+    assert c.post('/api/whatsapp/config', json={'demo': True}).json()['mode'] == 'demo'
+    assert c.post('/api/whatsapp/config', json={**body, 'token': ''}).json()['mode'] == 'live'      # token kept, test mode off

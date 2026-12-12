@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 load_dotenv(ROOT / '.env')
-import Dues_Desk.whatsapp as W  # noqa: E402  (the template texts live there, so the app and this script can never disagree)
+import whatsapp as W  # noqa: E402  (the template texts live there, so the app and this script can never disagree)
 
 LOGO = ROOT / 'frontend' / 'dashboard' / 'assets' / 'dues-desk-logo.png'
 env = lambda k, d='': (os.getenv(k) or d).strip()  # noqa: E731

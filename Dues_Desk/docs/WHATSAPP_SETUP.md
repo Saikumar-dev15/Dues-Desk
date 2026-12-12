@@ -1,5 +1,43 @@
 # WhatsApp setup for Dues Desk
 
+## Quick start (the easy way, about 20 minutes)
+
+You do **not** need to edit any file. Dues Desk has a page that does it for you.
+
+1. Start Dues Desk on your computer (`cd Dues_Desk` then `python app.py`) and open **http://localhost:5000/whatsapp**.
+2. **Create the Meta app (once).** Go to developers.facebook.com → *My apps* → *Create app* → choose **Business** → add the
+   **WhatsApp** product. Meta gives you a free *test number* and a page called **WhatsApp → API Setup**.
+3. **Copy 4 things into the Dues Desk page** and press **Save and test connection**:
+
+   | Dues Desk asks for | Where to find it in Meta |
+   |---|---|
+   | Access token | API Setup → *Generate access token* |
+   | Phone number ID | API Setup, under *From* (a long number, not a phone number) |
+   | WhatsApp Business Account ID | API Setup, just below it |
+   | App secret | *App settings → Basic → App secret → Show* |
+
+   A green **Connected** box means Meta accepted the keys. The page saves them for you.
+4. **Allow your own phone to receive.** In Meta → API Setup → *To*, add your phone number and type the code WhatsApp sends
+   you. (While you use Meta's test number, only phones on this list can receive messages.)
+5. On the Dues Desk page press **Submit templates to Meta**, then **Refresh** until all six say *Approved*
+   (minutes to a day).
+6. **Try it.** In *Contacts* save that same phone as a buyer's WhatsApp number. Open *Invoices* (or *Messages*) and press
+   **Send reminder**. It arrives in your WhatsApp.
+7. **To get the buyer's replies back into Dues Desk** (optional but this is what makes it a real conversation): run
+   `ngrok http 5000`, paste the https address it prints into card 3 of the page, then copy the *Callback URL* and
+   *Verify token* into Meta → WhatsApp → Configuration → Webhook → *Verify and save*, and subscribe to **messages**.
+
+If something is wrong the page tells you in plain words (wrong token, wrong ID, template waiting for approval...).
+The access token on the API Setup page expires after 24 hours; for longer use make a permanent *System User* token
+(Business settings → Users → System users).
+
+**If Meta refuses to create the templates on a test account**, nothing is lost: use the **Open in my WhatsApp** button in
+Messages. It opens WhatsApp with the reminder typed in, and you press Send.
+
+---
+
+# The details (you can skip this)
+
 Goal: when a supplier presses **Remind** or types in Messages, the buyer receives it on **WhatsApp** from a trusted
 business profile called **Dues Desk** (with the Dues Desk logo), and the buyer's reply shows up in the same chat.
 
@@ -40,7 +78,7 @@ Quick-reply taps arrive in the chat and also drop a note in the *Dues Desk* noti
    (The temporary token on the *API Setup* page expires in 24 hours.)
 5. A public **HTTPS address** for the webhook. For testing: `ngrok http 5000` (or a Cloudflare tunnel). For real use: your server's domain.
 
-## Steps
+## Doing it by hand instead (same result as the Connect page)
 
 1. Copy `.env.example` to `.env` and fill in `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_WABA_ID`,
    `WHATSAPP_APP_ID`, `WHATSAPP_APP_SECRET`, and invent a long random `WHATSAPP_VERIFY_TOKEN`.

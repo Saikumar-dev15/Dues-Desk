@@ -41,7 +41,7 @@ Reminders and chat messages now reach the buyer's real **WhatsApp**, from a busi
 - The buyer's number is the **WhatsApp number** on the Contact. Your own number and shop name (Account page) are written inside the message.
 - First message = an approved template with three quick-reply buttons; free text works for 24 hours after the buyer replies (WhatsApp's rule).
 - Try it without Meta: `WHATSAPP_DEMO=1` in `.env`, then `python scripts/simulate_reply.py "98765 43210" "I will pay Friday"`.
-- Go live: follow **`docs/WHATSAPP_SETUP.md`** (Meta account, token, `scripts/whatsapp_setup.py`, webhook `/webhook/whatsapp`).
+- Go live: open **http://localhost:5000/whatsapp** (Connect WhatsApp page: paste your Meta keys, test them, submit the templates, set up the webhook). Full guide: **`docs/WHATSAPP_SETUP.md`**.
 - Code: `whatsapp.py` (Cloud API client, templates, webhook), `dashboard_extras.py` (routes), `frontend/dashboard/js/messages.js`, `css/whatsapp.css`, `js/i18n-whatsapp.js`. Tests: `python -m pytest tests -q`.
 
 ## Why it is faster than before

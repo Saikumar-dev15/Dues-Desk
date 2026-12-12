@@ -31,3 +31,30 @@
 .wa-note { margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--mut); }
 
 @media (max-width: 899px) { .wa-banner { margin: 0 10px 6px; } }
+
+/* two buttons in the 24-hour banner */
+.wa-btns { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.wa-banner .wa-btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+
+/* ---------- Connect WhatsApp page (/whatsapp) ---------- */
+.wc { display: grid; gap: 18px; max-width: 860px; }
+.wc .card { padding: 24px; }
+.wc h2 { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.wc h2 .n { width: 26px; height: 26px; border-radius: 50%; background: var(--btn); color: var(--on-btn); display: grid; place-items: center; font-size: 13px; font-weight: 700; }
+.wc .sub { color: var(--mut); font-size: 13.5px; line-height: 1.5; margin: 6px 0 16px; }
+.wc .pill { margin-left: auto; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--mut); }
+.wc .pill.ok { background: var(--wa-soft); color: var(--wa); } .wc .pill.bad { background: var(--red-soft); color: var(--red); } .wc .pill.wait { background: color-mix(in srgb, var(--amber) 16%, var(--surface)); color: var(--amber); }
+.wc form { display: grid; gap: 14px; }
+.wc label { display: grid; gap: 5px; font-size: 13px; font-weight: 600; }
+.wc label small { font-weight: 400; color: var(--mut); line-height: 1.4; }
+.wc .inp { width: 100%; }
+.wc .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.wc .msg { padding: 12px 14px; border-radius: 14px; font-size: 13.5px; line-height: 1.5; background: var(--surface-2); }
+.wc .msg.ok { background: var(--wa-soft); color: var(--ink); } .wc .msg.bad { background: var(--red-soft); color: var(--ink); } .wc .msg.warn { background: color-mix(in srgb, var(--amber) 14%, var(--surface)); }
+.wc table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.wc td { padding: 9px 4px; border-top: 1px solid var(--line); } .wc td:last-child { text-align: right; }
+.wc code { background: var(--surface-2); padding: 2px 7px; border-radius: 8px; font-size: 12.5px; word-break: break-all; }
+.wc ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; }
+.wc a.ext { color: var(--accent); font-weight: 600; }
+.wc .copy { display: flex; gap: 8px; align-items: center; } .wc .copy code { flex: 1; padding: 10px 12px; }
+.wc .dim { opacity: .55; pointer-events: none; }
