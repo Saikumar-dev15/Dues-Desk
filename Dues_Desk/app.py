@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -851,8 +851,10 @@ def account_page():
 def reports_page():
     return page(FRONTEND / 'dashboard' / 'reports.html')
 
-@app.get('/whatsapp')  # connect WhatsApp: paste your Meta keys, test them, submit the reminder templates
-def whatsapp_page():
+@app.get('/whatsapp')  # OWNER setup page (Meta keys, templates, webhook). Not linked anywhere; 404 for everyone but the owner's own computer
+def whatsapp_page(request: Request):
+    if not whatsapp._local(request):
+        raise HTTPException(404)
     return page(FRONTEND / 'dashboard' / 'whatsapp.html')
 
 @app.get('/api/dashboard')

@@ -39,21 +39,21 @@
     const icon = TICK[w.status === 'sent' ? 'sent' : w.status === 'failed' ? 'failed' : 'double'];
     return `<span class="ticks ${esc(w.status)}" role="img" aria-label="${esc(t('wa_' + w.status))}" title="${esc(t('wa_' + w.status))}">${icon}</span>`;
   }
-  function chip(th) {
+  function chip(th) {   // "WhatsApp · +91 …": reassures the supplier that the buyer's phone is the destination
     const w = th.wa;
     if (!w || !w.linked) return '';
     const until = w.open && w.until ? t('wa_open_until', { time: clock(new Date(w.until)) }) : '';
-    const tag = w.mode === 'demo' ? 'a href="/whatsapp"' : 'span';      // in test mode the chip leads to the Connect page
-    return `<${tag} class="wa-chip ${w.mode === 'demo' ? 'demo' : ''}" title="${esc(w.mode === 'demo' ? t('wa_banner_demo') : until)}">${SVG.wa}${esc(t(w.mode === 'demo' ? 'wa_chip_demo' : 'wa_chip', { phone: w.phone }))}</${tag.split(' ')[0]}>`;
+    return `<span class="wa-chip ${w.mode === 'demo' ? 'demo' : ''}" title="${esc(until)}">${SVG.wa}${esc(t(w.mode === 'demo' ? 'wa_chip_demo' : 'wa_chip', { phone: w.phone }))}</span>`;
   }
-  function banner(th) {   // one short line above the composer that explains what WhatsApp will do with the next message
+  function banner(th) {   // the only notice a supplier can ever need: "this buyer has no WhatsApp number yet"
     const w = th.wa;
-    if (!w) return '';
-    const box = (cls, txt, btn = '') => `<div class="wa-banner ${cls}"><span>${esc(txt)}</span>${btn}</div>`;
-    if (w.mode === 'off') return box('', t('wa_banner_off'), `<a class="wa-btn" href="/whatsapp">${t('wc_title')}</a>`);
-    if (!w.linked) return box('', t('wa_banner_nophone', { name: th.name }), `<a class="wa-btn" href="/contacts">${t('wa_banner_nophone_btn')}</a>`);
-    if (!w.open) return box('warn', t('wa_banner_closed'), `<span class="wa-btns">${th.invoice ? `<button type="button" class="wa-btn" data-act="remind">${t('msg_menu_remind')}</button>` : ''}<button type="button" class="wa-btn ghost" data-act="wa">${t('msg_menu_wa')}</button>${w.mode === 'demo' ? `<a class="wa-btn ghost" href="/whatsapp">${t('wc_title')}</a>` : ''}</span>`);
-    return w.mode === 'demo' ? box('', t('wa_banner_demo'), `<a class="wa-btn" href="/whatsapp">${t('wc_title')}</a>`) : '';
+    if (!w || w.mode === 'off' || w.linked) return '';
+    return `<div class="wa-banner"><span>${esc(t('wa_banner_nophone', { name: th.name }))}</span><a class="wa-btn" href="/contacts">${t('wa_banner_nophone_btn')}</a></div>`;
+  }
+  function startBar(th) {   // WhatsApp lets a business open a chat only with a reminder, so until the buyer replies this one button replaces the message box
+    return `<div class="wa-start">${th.invoice
+      ? `<button type="button" class="wa-send" data-act="remind">${I.bell}${esc(t('msg_menu_remind'))}</button>`
+      : `<p>${esc(t('wa_nodue', { name: th.name }))}</p>`}</div>`;
   }
 
   // ---------- helpers ----------
@@ -128,23 +128,22 @@
     const th = get(selId), card = $('#msgCard');
     card.classList.toggle('show-chat', !!th && mobile.matches);
     if (!th) { $('#chat').innerHTML = `<p class="chat-empty">${t('msg_none')}</p>`; return; }
-    const hasPhone = !!(th.wa && th.wa.phone);
     const closed = !!(th.wa && th.wa.linked && !th.wa.open);      // WhatsApp: free text only within 24 h of the buyer's last reply
-    const off = th.system || closed, canAct = !th.system && th.invoice;
+    const off = th.system, canAct = !th.system && th.invoice;
     $('#chat').innerHTML = `
       <header class="chat-head">
         <button class="icon-btn back" id="back" aria-label="Back">${SVG.back}</button>
         ${avatar(th, 'sm')}
         <div class="who-c"><b>${esc(th.name)}${th.sample ? `<span class="tag-s">${t('msg_sample')}</span>` : ''}</b>${sub(th)}${chip(th)}</div>
-        ${canAct || hasPhone ? `<button class="icon-btn" id="more" aria-haspopup="true" aria-expanded="false" aria-label="${esc(t('msg_more'))}">${SVG.more}</button>
-        <div class="menu" id="menu" hidden>${canAct ? `<button data-act="remind">${t('msg_menu_remind')}</button><button data-act="invoice">${t('msg_menu_invoice')}</button>` : ''}${hasPhone ? `<button data-act="wa">${t('msg_menu_wa')}</button>` : ''}</div>` : ''}
+        ${canAct ? `<button class="icon-btn" id="more" aria-haspopup="true" aria-expanded="false" aria-label="${esc(t('msg_more'))}">${SVG.more}</button>
+        <div class="menu" id="menu" hidden><button data-act="remind">${t('msg_menu_remind')}</button><button data-act="invoice">${t('msg_menu_invoice')}</button></div>` : ''}
       </header>
       <div class="chat-body" id="chatBody"></div>
-      ${banner(th)}
-      <div class="composer ${off ? 'off' : ''}" id="composer">
+      ${closed ? startBar(th) : banner(th)}
+      <div class="composer ${off ? 'off' : ''}" id="composer" ${closed ? 'hidden' : ''}>
         <button class="tool" id="attach" aria-label="${esc(t('msg_attach'))}" title="${esc(t('msg_attach'))}" ${off ? 'disabled' : ''}>${SVG.clip}</button>
         <input type="file" id="file" hidden>
-        <input type="text" id="msgInput" maxlength="1000" autocomplete="off" placeholder="${esc(th.system ? t('msg_ph_sys') : closed ? t('wa_ph_closed') : t('msg_ph', { name: th.name }))}" value="${esc(draft)}" ${off ? 'disabled' : ''}>
+        <input type="text" id="msgInput" maxlength="1000" autocomplete="off" placeholder="${esc(th.system ? t('msg_ph_sys') : t('msg_ph', { name: th.name }))}" value="${esc(draft)}" ${off ? 'disabled' : ''}>
         <button class="tool" id="emoji" aria-label="${esc(t('msg_emoji'))}" title="${esc(t('msg_emoji'))}" ${off ? 'disabled' : ''}>${SVG.smile}</button>
         <button class="send" id="send" aria-label="${esc(t('msg_send'))}" ${draft.trim() && !off ? '' : 'disabled'}>${SVG.send}</button>
       </div>`;
@@ -195,17 +194,6 @@
     } catch (e) { toast(e.code === 'paused' ? t('rem_paused') : e.code === 'no_channel' ? t('rem_nochan') : waErr(e)); }
   }
 
-  // Opens the supplier's OWN WhatsApp with the message already typed (wa.me link). It works today for any number, with no Meta
-  // account. The supplier presses Send in WhatsApp; Dues Desk cannot see ticks or replies for messages sent this way.
-  function openWa() {
-    const th = get(selId);
-    if (!th || !th.wa || !th.wa.phone) return toast(t('wa_err_no_phone'));
-    const typed = ($('#msgInput') && $('#msgInput').value.trim()) || '';
-    const last = [...th.messages].reverse().find((m) => m.from === 'me' && m.text);
-    const body = typed || (last ? last.text : '');
-    window.open(`https://wa.me/${th.wa.phone.replace(/\D/g, '')}${body ? '?text=' + encodeURIComponent(body) : ''}`, '_blank', 'noopener');
-  }
-
   // ---------- events ----------
   $('#chats').addEventListener('click', (e) => { const r = e.target.closest('[data-id]'); if (r) open(r.dataset.id); });
   $('#q').addEventListener('input', (e) => { q = e.target.value; renderList(); });
@@ -218,7 +206,7 @@
     if (e.target.closest('#back')) { selId = null; renderList(); renderChat(); return; }
     if (e.target.closest('#more')) { const m = $('#menu'); m.hidden = !m.hidden; $('#more').setAttribute('aria-expanded', !m.hidden); return; }
     const act = e.target.closest('[data-act]');
-    if (act) { if ($('#menu')) $('#menu').hidden = true; if (act.dataset.act === 'remind') remind(); else if (act.dataset.act === 'wa') openWa(); else if (th && th.invoice) location.href = '/invoices?id=' + encodeURIComponent(th.invoice); return; }
+    if (act) { if ($('#menu')) $('#menu').hidden = true; if (act.dataset.act === 'remind') remind(); else if (th && th.invoice) location.href = '/invoices?id=' + encodeURIComponent(th.invoice); return; }
     if (e.target.closest('#send')) send();
     else if (e.target.closest('#attach')) $('#file').click();
     else if (e.target.closest('#emoji')) {

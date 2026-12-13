@@ -528,7 +528,7 @@ wa = WhatsApp()
 
 
 # =====================================================================================================================
-# the "Connect WhatsApp" page: save keys into .env, test them, check / submit the templates
+# the OWNER's setup page (/whatsapp): save keys into .env, test them, check / submit the templates. Suppliers never see it.
 # =====================================================================================================================
 def save_env(updates):
     """Put KEY=value lines into .env (keeps every other line, and the file's own line endings) and use them right away."""
@@ -547,7 +547,10 @@ def save_env(updates):
 
 
 def _local(request):
-    """The connect page can change secrets, so it only answers the computer that runs Dues Desk."""
+    """The owner's setup page can change secrets, so it only answers the computer that runs Dues Desk (suppliers never see it).
+    Running in Docker? Add WHATSAPP_SETUP_OPEN=1 to .env while you set up, and remove it afterwards."""
+    if _env('WHATSAPP_SETUP_OPEN').lower() in ('1', 'true', 'yes'):
+        return True
     return (request.client.host if request.client else '') in ('127.0.0.1', '::1', 'localhost', 'testclient')
 
 

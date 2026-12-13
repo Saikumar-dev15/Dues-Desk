@@ -5,7 +5,7 @@ import hmac
 import json
 import time
 
-import pytest
+import pytest #type: ignore
 from fastapi.testclient import TestClient
 
 import app as dd
@@ -338,3 +338,13 @@ def test_test_mode_switch_wins_over_saved_keys_and_saving_again_goes_live(connec
     assert c.post('/api/whatsapp/config', json=body).json()['mode'] == 'live'
     assert c.post('/api/whatsapp/config', json={'demo': True}).json()['mode'] == 'demo'
     assert c.post('/api/whatsapp/config', json={**body, 'token': ''}).json()['mode'] == 'live'      # token kept, test mode off
+
+
+def test_setup_page_is_hidden_from_everyone_but_the_owner(client, monkeypatch):
+    monkeypatch.setattr(W, '_local', lambda request: False)
+    assert client.get('/whatsapp').status_code == 404
+
+
+def test_messages_page_never_links_to_setup_or_wa_me(client):
+    js = client.get('/static/dashboard/js/messages.js').text
+    assert '/whatsapp' not in js and 'wa.me' not in js and 'Connect' not in js

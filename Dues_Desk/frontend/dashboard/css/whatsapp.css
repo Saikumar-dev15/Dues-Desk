@@ -24,6 +24,14 @@
 .wa-banner .wa-btn { padding: 6px 14px; border-radius: 999px; background: var(--btn); color: var(--on-btn); font-weight: 600; font-size: 12.5px; text-decoration: none; white-space: nowrap; border: 0; cursor: pointer; }
 .wa-banner + .composer { margin-top: 0; }
 
+/* before the buyer has replied, WhatsApp only allows a reminder, so this one button takes the place of the message box */
+.wa-start { display: flex; justify-content: center; padding: 14px 18px 22px; }
+.wa-start p { margin: 0; color: var(--mut); font-size: 13.5px; text-align: center; }
+.wa-send { display: inline-flex; align-items: center; gap: 10px; padding: 14px 30px; border: 0; border-radius: 999px; background: var(--btn); color: var(--on-btn); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.wa-send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.wa-send:hover { opacity: .9; } .wa-send:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.composer[hidden] { display: none; }
+
 /* contact card */
 .wa-line { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 2px; font-size: 12px; color: var(--mut); }
 .wa-line svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -31,10 +39,6 @@
 .wa-note { margin: -4px 0 0; font-size: 12px; line-height: 1.45; color: var(--mut); }
 
 @media (max-width: 899px) { .wa-banner { margin: 0 10px 6px; } }
-
-/* two buttons in the 24-hour banner */
-.wa-btns { display: inline-flex; gap: 8px; flex-wrap: wrap; }
-.wa-banner .wa-btn.ghost { background: transparent; color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
 
 /* ---------- Connect WhatsApp page (/whatsapp) ---------- */
 .wc { display: grid; gap: 18px; max-width: 860px; }

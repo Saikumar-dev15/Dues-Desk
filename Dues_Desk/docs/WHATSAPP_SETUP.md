@@ -1,6 +1,13 @@
 # WhatsApp setup for Dues Desk
 
-## Quick start (the easy way, about 20 minutes)
+## Who does what
+
+* **Your users (the suppliers)** never set anything up. They open *Messages*, press **Send payment reminder**, and the
+  message goes to the buyer's WhatsApp. Buyer replies show up in the same chat. That is all they ever see.
+* **You, the owner of Dues Desk,** connect WhatsApp **once** for the whole product, below. It is a hidden page
+  (`/whatsapp`) that only opens on the computer that runs Dues Desk. It is not linked from any screen, so users cannot find it.
+
+## Owner setup (once, about 20 minutes)
 
 You do **not** need to edit any file. Dues Desk has a page that does it for you.
 
@@ -27,12 +34,15 @@ You do **not** need to edit any file. Dues Desk has a page that does it for you.
    `ngrok http 5000`, paste the https address it prints into card 3 of the page, then copy the *Callback URL* and
    *Verify token* into Meta → WhatsApp → Configuration → Webhook → *Verify and save*, and subscribe to **messages**.
 
+(Running Dues Desk in Docker? The page only opens for the computer itself, so add `WHATSAPP_SETUP_OPEN=1` to `.env` while you
+set up, then remove it.)
+
 If something is wrong the page tells you in plain words (wrong token, wrong ID, template waiting for approval...).
 The access token on the API Setup page expires after 24 hours; for longer use make a permanent *System User* token
 (Business settings → Users → System users).
 
-**If Meta refuses to create the templates on a test account**, nothing is lost: use the **Open in my WhatsApp** button in
-Messages. It opens WhatsApp with the reminder typed in, and you press Send.
+**If Meta refuses to create the templates on a test account**, paste the red message the page shows and we will adjust.
+Messages cannot be sent automatically until at least one reminder template is approved.
 
 ---
 
@@ -62,7 +72,7 @@ Supplier (browser)            Dues Desk server                 Meta WhatsApp Clo
 |---|---|---|
 | You message first (a reminder) | Only a **pre-approved template** | Sends one of 6 templates (gentle / firm / final × English / Hindi), with 3 quick-reply buttons: *I'll pay today*, *Need more time*, *Already paid* |
 | The buyer replied in the last 24 h | Any free text, images, PDFs | Composer is enabled; the buyer's replies appear in the chat |
-| 24 h passed with no reply | Templates only | Composer is locked with a banner and a **Send reminder** button |
+| 24 h passed with no reply | Templates only | The message box is replaced by one **Send payment reminder** button. The box returns when the buyer replies |
 
 Quick-reply taps arrive in the chat and also drop a note in the *Dues Desk* notifications chat
 ("Ramesh says the payment is already made…").
