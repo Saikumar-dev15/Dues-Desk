@@ -69,3 +69,9 @@ See `.env.example`. You can change the voice (`SARVAM_TTS_SPEAKER`), speed (`SAR
 - Sarvam speech-to-text accepts clips up to 30 s; the app records at most 14 s per answer.
 - `/api/tts` only speaks sentences this server produced itself, so strangers cannot use your credits to synthesise arbitrary text. There is still no login: add authentication before putting this on the public internet.
 - Sessions and dues are kept in memory (no database), as before: restarting the server resets them.
+
+## Real users, database and more languages
+
+Logged-in shopkeepers are stored in PostgreSQL (with phone + OTP login), WhatsApp replies reach them even after a restart, and the
+app speaks English, Hindi, Telugu, Tamil and Kannada. How it works, how to run it, what was tested: **[DATABASE_AND_LANGUAGES.md](DATABASE_AND_LANGUAGES.md)**,
+WhatsApp specifics: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).

@@ -8,10 +8,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from dotenv import load_dotenv
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
-from fastapi.staticfiles import StaticFiles
+from db import auth as dbauth, engine as dbengine, middleware as dbmw, store as dbstore
+from dotenv import load_dotenv        #type: ignore 
+from contextvars import ContextVar
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile          #type: ignore 
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response     #type: ignore 
+from fastapi.staticfiles import StaticFiles       #type: ignore 
 
 BASE = Path(__file__).parent
 load_dotenv(BASE / '.env')
@@ -23,8 +25,10 @@ from sarvam import Sarvam, SarvamError, tts_text  # noqa: E402  (after load_dote
 from dashboard import build as build_dashboard  # noqa: E402  (numbers for the dashboard page, see dashboard.py)
 import dashboard_extras  # noqa: E402  (Calendar, Messages and Invoices pages, see dashboard_extras.py)
 import dashboard_more  # noqa: E402  (Activity, Manage, Program, Account and Reports pages, see dashboard_more.py)
+import lang_south  # noqa: E402  (Telugu, Tamil, Kannada copy for the voice assistant)
 import dashboard_people  # noqa: E402  (Contacts and Goals pages, see dashboard_people.py)
 import whatsapp   # noqa: E402  (real WhatsApp delivery + the webhook for buyer replies, see whatsapp.py)
+from db import whatsapp_store as dbwastore  # noqa: E402  (real users: PostgreSQL, login, see db/)
 
 sarvam = Sarvam(BASE / '.cache' / 'tts')
 SESSIONS = {}  # sid -> conversation state (in memory)
@@ -33,7 +37,7 @@ SPOKEN = OrderedDict()  # sentences this server produced; /api/tts only speaks t
 
 # ---------- parsing (Hindi / English / Hinglish, rule-based) ----------
 def norm(s):
-    s = unicodedata.normalize('NFC', s).translate(str.maketrans('०१२३४५६७८९', '0123456789'))
+    s = unicodedata.normalize('NFC', s).translate(str.maketrans('०१२३४५६७८९', '0123456789')).translate(lang_south.DIGITS)
     s = re.sub(r'(?<=\d),(?=\d)', '', s)
     return s.replace('\u093c', '').replace('\u0901', '\u0902').lower()  # strip nukta, chandrabindu
 
@@ -69,6 +73,7 @@ WORDS = _norm_keys(WORDS)
 MONTHS = {1: 'january jan janvari janwari जनवरी', 2: 'february feb febuary farvari pharvari फरवरी', 3: 'march mar मार्च', 4: 'april apr aprail अप्रैल', 5: 'may mai मई', 6: 'june jun जून', 7: 'july jul julai जुलाई',
           8: 'august aug agast अगस्त', 9: 'september sep sept sitambar sitamber सितंबर सितम्बर', 10: 'october oct aktubar aktoobar अक्टूबर अक्तूबर', 11: 'november nov navambar navember नवंबर नवम्बर', 12: 'december dec disambar disember दिसंबर दिसम्बर'}
 MONTH = {norm(w): m for m, ws in MONTHS.items() for w in ws.split()}
+MONTH.update({norm(n): m for _l in lang_south.SOUTH for m, n in enumerate(lang_south.MO[_l], 1)})  # typed te / ta / kn month names
 MONTH_FUZZ = [w for w in MONTH if len(w) >= 5]
 MONTH_RE = '(?:' + '|'.join(sorted(map(re.escape, MONTH), key=len, reverse=True)) + ')'
 
@@ -109,6 +114,8 @@ DAYS = [['sunday', 'रविवार', 'संडे', 'इतवार', 'rav
 WD = {'hi': ['रविवार', 'सोमवार', 'मंगलवार', 'बुधवार', 'गुरुवार', 'शुक्रवार', 'शनिवार'], 'en': ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']}
 MO = {'hi': ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'],
       'en': ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']}
+WD.update(lang_south.WD)
+MO.update(lang_south.MO)
 
 def add_days(now, n):
     return (now + timedelta(days=n)).replace(hour=12, minute=0, second=0, microsecond=0)
@@ -365,8 +372,8 @@ def parse_due(raw):
     d, rest = scan_date(s)  # take the date out first, so "20 December" can never be read as an amount of 20
     return {'buyer': buyer, 'amount': parse_amount(rest), 'reason': reason, 'date': d if isinstance(d, datetime) else None, 'amb': d == 'ambiguous'}
 
-YES = [norm(x) for x in 'yes yeah yep yup yas ya yaa yah yea okay ok sure correct right haan han haa hanji ji jee theek thik sahi bilkul हां हाँ हा हान जी ठीक सही बिल्कुल बिलकुल'.split()]
-NO = [norm(x) for x in 'no nope nah nahi nahin nai nhi galat wrong नहीं नही नहि ना गलत'.split()]
+YES = [norm(x) for x in 'yes yeah yep yup yas ya yaa yah yea okay ok sure correct right haan han haa hanji ji jee theek thik sahi bilkul हां हाँ हा हान जी ठीक सही बिल्कुल बिलकुल అవును అవునండి సరే ఔను ஆம் ஆமாம் சரி ಹೌದು ಸರಿ ಹೌದಪ್ಪ'.split()]
+NO = [norm(x) for x in 'no nope nah nahi nahin nai nhi galat wrong नहीं नही नहि ना गलत కాదు లేదు వద్దు இல்லை வேண்டாம் ಇಲ್ಲ ಬೇಡ ಅಲ್ಲ'.split()]
 
 def parse_yes_no(raw):
     toks = [x for x in re.split(r'[\s,।.?!]+', norm(raw)) if x]
@@ -377,7 +384,7 @@ def parse_yes_no(raw):
             return want
     return None
 
-TONES = (('gentle', r'gentle|जेंटल|नरम|soft|polite'), ('firm', r'firm|फर्म|सख्त|strict'), ('final', r'final|फाइनल|आखिरी|last'))
+TONES = (('gentle', r'gentle|जेंटल|नरम|soft|polite|జెంటిల్|మృదువు|ஜென்டில்|மென்மை|ಜೆಂಟಲ್|ಮೃದು'), ('firm', r'firm|फर्म|सख्त|strict|ఫర్మ్|కఠినం|ஃபர்ம்|உறுதி|ಫರ್ಮ್|ಕಟ್ಟುನಿಟ್ಟು'), ('final', r'final|फाइनल|आखिरी|last|ఫైనల్|చివరి|ஃபைனல்|இறுதி|ಫೈನಲ್|ಕೊನೆಯ'))
 TONE_WORDS = {'gentle': 'gentle', 'jentle': 'gentle', 'gentel': 'gentle', 'soft': 'gentle', 'polite': 'gentle', 'firm': 'firm', 'farm': 'firm', 'strict': 'firm', 'final': 'final', 'fainal': 'final', 'finale': 'final', 'last': 'final'}
 
 def parse_tone(raw):
@@ -410,8 +417,12 @@ S = {
            'confirm': lambda d, l: f"{d['buyer']}, {inr(d['amount'])} rupees, {(d['reason'] + ', ') if d['reason'] else ''}{fmt_date(d['date'], l)}. Shall I save it?"},
 }
 
+S.update(lang_south.build_S(inr, fmt_date))  # te / ta / kn spoken copy
+
 def reminder_text(lang, tone, d):
     amt, when, b = '₹' + inr(d['amount']), fmt_date(d['date'], lang), d['buyer']
+    if lang in lang_south.SOUTH:
+        return lang_south.reminder(lang, tone, amt, when, b)
     if lang == 'hi':
         return {'gentle': f'नमस्ते {b} जी, याद दिलाना था कि {amt} का भुगतान {when} को होना था। जब सुविधा हो, नीचे के लिंक से भेज दीजिए। धन्यवाद!',
                 'firm': f'{b} जी, {amt} का भुगतान अभी बाकी है। आपने {when} तक का वादा किया था। कृपया आज ही भुगतान करें।',
@@ -436,6 +447,8 @@ def is_query(text):  # a question about existing dues, not a new due
 
 def due_line(x, lang):
     late = x['date'].date() < datetime.now().date()
+    if lang in lang_south.SOUTH:
+        return lang_south.due_line(lang, x, late, inr, fmt_date(x['date'], lang))
     if lang == 'hi':
         return f"{x['buyer']}, {inr(x['amount'])} रुपये, {(x['reason'] + ', ') if x.get('reason') else ''}{'देर हो चुकी, ' if late else ''}{fmt_date(x['date'], lang)}।"
     return f"{x['buyer']}, {inr(x['amount'])} rupees, {(x['reason'] + ', ') if x.get('reason') else ''}{'overdue, ' if late else ''}{fmt_date(x['date'], lang)}."
@@ -443,9 +456,10 @@ def due_line(x, lang):
 def summary(s, lang):
     hi, dues = lang == 'hi', sorted(s['dues'], key=lambda x: x['date'])
     if not dues:
-        return view(s, lang, ['अभी कोई dues नहीं हैं।' if hi else 'No dues yet.'], done=True)
+        return view(s, lang, [lang_south.T[lang]['none'] if lang in lang_south.SOUTH else 'अभी कोई dues नहीं हैं।' if hi else 'No dues yet.'], done=True)
     total = sum(x['amount'] for x in dues)
-    say = [f'आपके {len(dues)} dues बाकी हैं, कुल {inr(total)} रुपये।' if hi else f'You have {len(dues)} dues pending, {inr(total)} rupees in total.']
+    say = [lang_south.summary_lines(lang, len(dues), inr(total)) if lang in lang_south.SOUTH else
+           f'आपके {len(dues)} dues बाकी हैं, कुल {inr(total)} रुपये।' if hi else f'You have {len(dues)} dues pending, {inr(total)} rupees in total.']
     say += [due_line(x, lang) for x in dues[:3]]  # oldest promise dates first
     return view(s, lang, say, done=True)
 
@@ -454,17 +468,17 @@ SUGGEST = re.compile(r'suggest|recommend|first|priority|सुझाव|पह�
 def suggest(s, lang):  # who to chase first: biggest amount x days late
     today = datetime.now().date()
     if not s['dues']:
-        return view(s, lang, ['अभी कोई dues नहीं हैं।' if lang == 'hi' else 'No dues yet.'], done=True)
+        return view(s, lang, [lang_south.T[lang]['none'] if lang in lang_south.SOUTH else 'अभी कोई dues नहीं हैं।' if lang == 'hi' else 'No dues yet.'], done=True)
     late = [x for x in s['dues'] if x['date'].date() < today]
     if not late:
         x = min(s['dues'], key=lambda y: y['date'])
         s['only'], s['due'] = x['buyer'], dict(x)
-        return view(s, lang, [('कोई देर नहीं है। अगला वादा: ' if lang == 'hi' else 'Nothing is late. Next promise: ') + due_line(x, lang)], done=True)
+        return view(s, lang, [(lang_south.T[lang]['nolate'] if lang in lang_south.SOUTH else 'कोई देर नहीं है। अगला वादा: ' if lang == 'hi' else 'Nothing is late. Next promise: ') + due_line(x, lang)], done=True)
     x = max(late, key=lambda y: y['amount'] * ((today - y['date'].date()).days + 1))
     days = (today - x['date'].date()).days
     tone = 'final' if days >= 7 else 'firm' if days >= 3 else 'gentle'
     s['only'], s['due'] = x['buyer'], dict(x)
-    line = f"सबसे पहले {x['buyer']} को reminder भेजिए। {inr(x['amount'])} रुपये, {days} दिन से देर। {tone} tone ठीक रहेगा।" if lang == 'hi' \
+    line = lang_south.suggest_line(lang, x['buyer'], inr(x['amount']), days, tone) if lang in lang_south.SOUTH else f"सबसे पहले {x['buyer']} को reminder भेजिए। {inr(x['amount'])} रुपये, {days} दिन से देर। {tone} tone ठीक रहेगा।" if lang == 'hi' \
         else f"Remind {x['buyer']} first. {inr(x['amount'])} rupees, {days} days late. A {tone} reminder fits."
     return view(s, lang, [line], done=True)
 
@@ -510,6 +524,8 @@ def route(s, lang, text):  # questions at the start screen; None means it is a n
 def chips(s, lang):
     hi = lang == 'hi'
     top = min(s['dues'], key=lambda x: x['date'])['buyer'] if s['dues'] else None
+    if lang in lang_south.SOUTH:
+        return lang_south.chips(lang, top)
     out = ['मेरे सारे dues दिखाओ' if hi else 'Show all dues']
     if top:
         out.append(f'{top} दिखाओ' if hi else f'Show {top}')
@@ -521,9 +537,9 @@ def step_chips(s, lang):
         return chips(s, lang)
     out = []
     if st == 'ask_date':  # one tap instead of speaking, when the date is a simple one
-        out += ['कल', 'परसों', '7 दिन बाद', 'अगले सोमवार', 'महीने के अंत'] if hi else ['Tomorrow', 'In 7 days', 'Next Monday', 'End of month']
+        out += lang_south.date_chips(lang) if lang in lang_south.SOUTH else ['कल', 'परसों', '7 दिन बाद', 'अगले सोमवार', 'महीने के अंत'] if hi else ['Tomorrow', 'In 7 days', 'Next Monday', 'End of month']
     if st in FREE:
-        out.append('शुरू से करें' if hi else 'Start over')
+        out.append(lang_south.T[lang]['start_over'] if lang in lang_south.SOUTH else 'शुरू से करें' if hi else 'Start over')
     return out
 
 HINT_KEY = {'ask_amount': 'hintAmount', 'ask_buyer': 'hintBuyer', 'ask_reason': 'hintReason', 'ask_date': 'hintDate'}
@@ -586,6 +602,7 @@ def miss(s, lang, understood_nothing=False):
 RESUME = {'ask_amount', 'ask_buyer', 'ask_reason', 'ask_date', 'confirm', 'ask_rem', 'ask_tone', 'ask_send'}
 
 def start(sid, lang):
+    sid = dbmw.session_key(sid)  # a logged-in user always uses their own session
     old = SESSIONS.get(sid)
     if old and old['step'] in RESUME and old.get('due'):  # an entry was in progress: continue it, do not lose what was already said
         old.update(fails=0, quiet=0, seen=time.time())
@@ -596,6 +613,7 @@ def start(sid, lang):
     return view(s, lang, [S[lang]['greet']])
 
 def get_session(sid):
+    sid = dbmw.session_key(sid)
     s = SESSIONS.get(sid)
     if s is None:
         if len(SESSIONS) > 500:  # keep memory bounded: drop the 100 least recently used sessions
@@ -608,7 +626,7 @@ def get_session(sid):
 def turn(j):
     lang, L = j['lang'], S[j['lang']]
     s = get_session(j['sid'])
-    ev, text, st = j.get('event'), (j.get('text') or '').strip(), s['step']
+    ev, text, st = j.get('event'), lang_south.canonical(lang, (j.get('text') or '').strip()), s['step']
     if ev == 'silence':
         s['quiet'] += 1
         if s['quiet'] >= 2:  # silent twice: stop listening but keep the place, the next tap carries on
@@ -679,11 +697,11 @@ def turn(j):
 
 def reply(j):  # simulated buyer voice reply -> stored as the buyer's NEW promise; the date the owner entered stays untouched
     lang, L = j['lang'], S[j['lang']]
-    s = SESSIONS.get(j['sid'])
+    s = SESSIONS.get(dbmw.session_key(j['sid']))
     d = s.get('last') if s else None
     if not d:  # no entry was just saved in this session: never stamp some other due by accident
         return dict(say=[])
-    promise = parse_date(L['reply'], next_if_ambiguous=True)
+    promise = parse_date(L.get('replyEn') or L['reply'], next_if_ambiguous=True)  # te / ta / kn keep an English copy for the parser
     d['new_promise'], d['replied'] = promise, True  # d['date'] is NOT changed, so overdue status stays correct
     return view(s, lang, [L['reply'], L['ack'](d['buyer'], fmt_date(promise, lang))], who=['buyer', 'app'])
 
@@ -711,6 +729,8 @@ def keyterms(s):  # names and words the speech model should listen for
 
 @asynccontextmanager
 async def lifespan(_):
+    dbauth.check_config()
+    await dbengine.init_db()  # creates missing tables; the database is PostgreSQL when DATABASE_URL is set
     await sarvam.start()
     if sarvam.enabled:  # no start-up pre-generation any more: voice is made on demand
         log.info('Sarvam voice is ready (STT %s, TTS %s / %s). Only the buyer reply is saved to disk.', sarvam.stt_model, sarvam.tts_model, sarvam.speaker['hi'])
@@ -718,29 +738,49 @@ async def lifespan(_):
         log.warning('No SARVAM_API_KEY found: using the browser voice. Add the key to .env to enable Sarvam.')
     yield
     await sarvam.close()
+    await dbengine.close()
 
 app = FastAPI(title='Dues Desk', lifespan=lifespan)
+app.include_router(dbauth.router)  # /api/auth/otp/request, /otp/verify, /me, /logout
+dbmw.install(app, SESSIONS, new_session)  # logged-in users: load their data before each /api call, save after
 
 @app.get('/api/config')
 def api_config():
     return {'sarvam': sarvam.enabled, 'reason': sarvam.disabled_reason}
 
+def lang_ok(x):
+    return x if x in S else 'hi'
+
+async def understand(lang, text):
+    """Typed text in Telugu / Tamil / Kannada script: turn it into English for the parser (buttons and digits need no translation)."""
+    text = (text or '').strip()
+    if lang in lang_south.SOUTH and text and lang_south.canonical(lang, text) == text and lang_south.has_native_script(text) and sarvam.enabled:
+        try:
+            return await sarvam.translate(text, lang)
+        except SarvamError as e:
+            log.warning('translate failed, using the text as typed: %s', e)
+    return text
+
 @app.post('/api/start')
 async def api_start(j: dict):
+    j['lang'] = lang_ok(j.get('lang'))
     return finish(start(j['sid'], j['lang']), j['lang'])
 
 @app.post('/api/turn')
 async def api_turn(j: dict):
+    j['lang'] = lang_ok(j.get('lang'))
+    j['text'] = await understand(j['lang'], j.get('text'))
     return finish(turn(j), j['lang'])
 
 @app.post('/api/reply')
 async def api_reply(j: dict):
+    j['lang'] = lang_ok(j.get('lang'))
     return finish(reply(j), j['lang'])
 
 @app.post('/api/voice')
 async def api_voice(sid: str = Form(...), lang: str = Form('hi'), file: UploadFile = File(...)):
     """One round trip per spoken turn: audio in -> Sarvam speech-to-text -> conversation engine -> reply out."""
-    lang = lang if lang in S else 'hi'
+    lang = lang_ok(lang)
     if not sarvam.enabled:
         return JSONResponse({'error': 'sarvam_disabled', 'reason': sarvam.disabled_reason}, status_code=503)
     audio = await file.read()
@@ -781,10 +821,41 @@ FRONTEND = BASE / 'frontend'  # every browser file (HTML, CSS, JS) lives in this
 
 DASHBOARD = FRONTEND / 'dashboard' / 'index.html'
 
+PAGE_LANG = ContextVar('page_lang', default=None)  # the dd_lang cookie of the page request being served
+
+@app.middleware('http')
+async def remember_page_language(request, call_next):
+    c = request.cookies.get('dd_lang')
+    tok = PAGE_LANG.set(c if c in lang_south.SOUTH else None)
+    try:
+        return await call_next(request)
+    finally:
+        PAGE_LANG.reset(tok)
+
+I18N_TAG = '<script src="/static/dashboard/js/i18n.js"></script>'
+
 def page(path):
     if not path.exists():
         return HTMLResponse(f'<h1>{path.name} not found</h1><p>Expected at {path}. Keep the frontend folder next to app.py.</p>', status_code=500)
+    lang = PAGE_LANG.get()
+    if lang:  # Telugu / Tamil / Kannada words ship as their own file; put it in the page right after i18n.js so it is there before any page script runs
+        html = path.read_text(encoding='utf8')
+        if I18N_TAG in html:
+            html = html.replace(I18N_TAG, I18N_TAG + f'\n<script src="/static/dashboard/js/i18n-{lang}.js"></script>', 1)
+            return HTMLResponse(html, headers={'Cache-Control': 'no-cache'})
     return FileResponse(path, headers={'Cache-Control': 'no-cache'})
+
+@app.get('/healthz')  # for Docker / Render / load balancers: 200 only when the database answers
+async def healthz():
+    try:
+        await dbengine.ping()
+    except Exception:
+        return JSONResponse({'ok': False}, status_code=503)
+    return {'ok': True}
+
+@app.get('/login')  # phone + OTP sign-in
+def login_page():
+    return page(FRONTEND / 'dashboard' / 'login.html')
 
 @app.get('/')  # home = the dashboard (totals, who owes what, where buyers pay)
 def home():
@@ -813,7 +884,8 @@ def invoices_page():
 dashboard_extras.register(app, get_session, reminder_text)  # /api/calendar, /api/messages, /api/invoices
 dashboard_more.register(app, get_session)  # /api/settings, /api/activity, /api/program, /api/account, /api/reports
 dashboard_people.register(app, get_session)  # /api/contacts, /api/goals
-whatsapp.register(app, lambda: SESSIONS)  # /webhook/whatsapp (Meta calls it), /api/whatsapp/status
+whatsapp.register(app, lambda: SESSIONS)
+whatsapp.wa.inbox = dbwastore.Inbox()  # buyers' replies for logged-in users go to the database inbox (db/whatsapp_store.py)  # /webhook/whatsapp (Meta calls it), /api/whatsapp/status
 
 @app.get('/contacts')  # buyers + people you add: request a payment, note a payment you made
 def contacts_page():
@@ -871,5 +943,5 @@ class FreshStatic(StaticFiles):
 app.mount('/static', FreshStatic(directory=FRONTEND), name='static')  # /static/css/..., /static/js/... map to frontend/css, frontend/js
 
 if __name__ == '__main__':
-    import uvicorn
+    import uvicorn #type: ignore 
     uvicorn.run(app, host='0.0.0.0' if os.getenv('HOST_ALL') else '127.0.0.1', port=int(os.getenv('PORT', '5000')))

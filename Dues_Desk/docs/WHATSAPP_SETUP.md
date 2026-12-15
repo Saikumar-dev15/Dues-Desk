@@ -70,7 +70,7 @@ Supplier (browser)            Dues Desk server                 Meta WhatsApp Clo
 
 | Situation | What WhatsApp allows | What Dues Desk does |
 |---|---|---|
-| You message first (a reminder) | Only a **pre-approved template** | Sends one of 6 templates (gentle / firm / final × English / Hindi), with 3 quick-reply buttons: *I'll pay today*, *Need more time*, *Already paid* |
+| You message first (a reminder) | Only a **pre-approved template** | Sends one of 15 templates (gentle / firm / final × English / Hindi / Telugu / Tamil / Kannada), with 3 quick-reply buttons: *I'll pay today*, *Need more time*, *Already paid* |
 | The buyer replied in the last 24 h | Any free text, images, PDFs | Composer is enabled; the buyer's replies appear in the chat |
 | 24 h passed with no reply | Templates only | The message box is replaced by one **Send payment reminder** button. The box returns when the buyer replies |
 
@@ -156,3 +156,18 @@ A buyer who has **saved your number** under their own name sees their own name, 
 | Test numbers can only message people added in Meta's "To" list | Add the buyer there, or use a real number |
 | The access token has expired | Create a permanent system-user token |
 | No reply appears in the chat | Webhook not verified, `messages` field not subscribed, wrong `WHATSAPP_APP_SECRET` (the server log says `bad signature`), or the buyer's number is not saved on the contact |
+
+## Database mode, languages, and more than one server
+
+* **Logged-in shopkeepers are stored in PostgreSQL** (see `DATABASE_AND_LANGUAGES.md`). Buyers' replies and delivery ticks are filed in
+  the `wa_events` table by the webhook and applied to the shopkeeper's chat on their next request, so nothing is lost on a restart and
+  any worker can receive the webhook. If the database is down the webhook answers **503**, so Meta delivers the message again later.
+* The webhook decides who a reply belongs to from the `wa_contacts` table: the shopkeeper who wrote to that phone number most recently.
+* The hourly / daily limits (`WHATSAPP_MAX_PER_HOUR`, `WHATSAPP_MAX_REMINDERS_PER_DAY`) are counted per **account**, from the database.
+* **Reminder templates now exist in 5 languages**: `dd_reminder_<gentle|firm|final>_<en|hi|te|ta|kn>` = 15 templates. Run
+  `python scripts/whatsapp_setup.py templates` again: it only submits the ones Meta does not have yet (the 6 English/Hindi ones stay as they are).
+  A shopkeeper using Telugu / Tamil / Kannada sends the reminder in that language; a template that is not approved yet gives the usual
+  "template not approved" message for that language only.
+* **Please read the Telugu / Tamil / Kannada template texts in `whatsapp.py` (`BODY['te']` ...) with a native speaker before submitting.**
+  Meta approves a template as written, and an approved template cannot be edited (a new name/version is needed).
+* Only the Meta setup page (`/whatsapp`, for the person running the server) is English/Hindi; everything a shopkeeper sees is in all 5 languages.

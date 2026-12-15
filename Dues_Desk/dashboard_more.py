@@ -14,8 +14,8 @@ import re
 import uuid
 from datetime import date, datetime, timedelta
 
-from fastapi import Request
-from fastapi.responses import JSONResponse
+from fastapi import Request           #type: ignore 
+from fastapi.responses import JSONResponse      #type: ignore 
 
 import dashboard_extras as dx
 from whatsapp import normalize as wa_normalize, wa    

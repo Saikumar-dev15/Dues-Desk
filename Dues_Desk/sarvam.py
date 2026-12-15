@@ -17,10 +17,12 @@ import re
 from collections import OrderedDict
 from pathlib import Path
 
-import httpx
+import httpx #type: ignore 
 
 log = logging.getLogger('dues-desk.sarvam')
-LANG = {'hi': 'hi-IN', 'en': 'en-IN'}
+LANG = {'hi': 'hi-IN', 'en': 'en-IN', 'te': 'te-IN', 'ta': 'ta-IN', 'kn': 'kn-IN'}
+TTS_WORD = {'hi': 'रुपये', 'en': 'rupees', 'te': 'రూపాయలు', 'ta': 'ரூபாய்', 'kn': 'ರೂಪಾಯಿ'}
+SOUTH = ('te', 'ta', 'kn')  # understood through English: the microphone model translates them (see lang_south.py)
 MIME = {'mp3': 'audio/mpeg', 'wav': 'audio/wav'}
 
 
@@ -36,7 +38,7 @@ def _env(name, default=''):
 
 def tts_text(text, lang):
     """Make text friendlier for speech: ₹25,000 -> 25,000 rupees, drop emoji and symbols."""
-    word = 'रुपये' if lang == 'hi' else 'rupees'
+    word = TTS_WORD.get(lang, 'rupees')
     text = re.sub(r'₹\s?([\d,]+(?:\.\d+)?)', rf'\1 {word}', text)
     text = re.sub(r'[✓✔⚠■▶🎤]+', ' ', text)
     return re.sub(r'\s+', ' ', text).strip()[:900]
@@ -49,11 +51,13 @@ class Sarvam:
         self.stt_model = _env('SARVAM_STT_MODEL', 'saaras:v4')
         self.tts_model = _env('SARVAM_TTS_MODEL', 'bulbul:v3')
         speaker = _env('SARVAM_TTS_SPEAKER', 'shubh')
-        self.speaker = {'hi': _env('SARVAM_TTS_SPEAKER_HI', speaker), 'en': _env('SARVAM_TTS_SPEAKER_EN', speaker)}
+        self.speaker = {l: _env(f'SARVAM_TTS_SPEAKER_{l.upper()}', speaker) for l in LANG}  # e.g. SARVAM_TTS_SPEAKER_TE
         self.pace = float(_env('SARVAM_TTS_PACE', '1.05'))
         self.codec = _env('SARVAM_TTS_CODEC', 'mp3')  # mp3 is ~4x smaller than wav, so it downloads faster
         self.rate = int(_env('SARVAM_TTS_SAMPLE_RATE', '22050'))
-        self.stt_mode = {'hi': _env('SARVAM_STT_MODE_HI', 'codemix'), 'en': _env('SARVAM_STT_MODE_EN', 'transcribe')}
+        self.stt_mode = {'hi': _env('SARVAM_STT_MODE_HI', 'codemix'), 'en': _env('SARVAM_STT_MODE_EN', 'transcribe'),
+                         **{l: _env(f'SARVAM_STT_MODE_{l.upper()}', 'translate') for l in SOUTH}}  # speak Telugu/Tamil/Kannada -> English text for the parser
+        self.translate_model = _env('SARVAM_TRANSLATE_MODEL', 'sarvam-translate:v1')
         self.disabled_reason = None if self.key else 'no_key'
         self.cache_dir = Path(cache_dir)
         self.mem = OrderedDict()
@@ -131,6 +135,14 @@ class Sarvam:
             r = await self._post('/speech-to-text', data=data, files=files)
         j = r.json()
         return {'text': (j.get('transcript') or '').strip(), 'language': j.get('language_code')}
+
+    # ---------- translate typed Telugu / Tamil / Kannada into English for the parser ----------
+    async def translate(self, text, lang):
+        """Sarvam Translate: te / ta / kn text -> English. (Request shape follows Sarvam's public docs; not run against a live key here,
+        so if it answers 400 check SARVAM_TRANSLATE_MODEL.)"""
+        body = {'input': text[:900], 'source_language_code': LANG[lang], 'target_language_code': 'en-IN', 'model': self.translate_model}
+        r = await self._post('/translate', json=body)
+        return (r.json().get('translated_text') or text).strip()
 
     # ---------- text to speech (cached) ----------
     def _key(self, text, lang):

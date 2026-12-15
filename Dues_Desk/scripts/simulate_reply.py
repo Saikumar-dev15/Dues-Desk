@@ -12,7 +12,7 @@ import re
 import sys
 import time
 
-import httpx
+import httpx   #type: ignore 
 
 ap = argparse.ArgumentParser()
 ap.add_argument('phone')

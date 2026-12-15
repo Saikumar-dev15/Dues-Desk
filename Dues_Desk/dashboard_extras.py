@@ -23,8 +23,8 @@ import uuid
 from datetime import date, datetime, timedelta
 from urllib.parse import quote
 
-from fastapi import File, Form, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi import File, Form, UploadFile     #type: ignore 
+from fastapi.responses import JSONResponse, Response #type: ignore 
 
 from whatsapp import WAError, render as wa_render, reminder_params, touch, wa
 

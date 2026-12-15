@@ -191,3 +191,7 @@ td .ref { color: var(--mut); } td.ref { color: var(--mut); font-size: 13px; whit
 }
 @media (max-width: 400px) { .tiles { gap: 6px; } .tile { padding: 10px; } .card { padding: 18px; } .st { padding: 3px 8px; } }
 @media (max-width: 340px) { .stats { grid-template-columns: 1fr; } }
+
+/* five language buttons fit on a phone: Telugu / Tamil / Kannada show one letter */
+.lang button[lang="te"], .lang button[lang="ta"], .lang button[lang="kn"] { min-width: 30px; padding: 5px 9px; }
+@media (max-width: 520px) { .lang button { padding: 5px 9px; font-size: 12.5px; } }

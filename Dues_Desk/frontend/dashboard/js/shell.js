@@ -15,7 +15,7 @@
   I18N.lang = store.get('dd_lang');
 
   // ---- formatting ----
-  const loc = () => (I18N.lang === 'hi' ? 'hi-IN' : 'en-IN');
+  const loc = () => I18N.locale;
   const inr = (n) => '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
   const inr2 = (n) => '₹' + new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
   const fmt = (iso, o = { day: 'numeric', month: 'short' }) => new Intl.DateTimeFormat(loc(), o).format(new Date(iso + 'T00:00:00'));
@@ -160,7 +160,7 @@
       <a class="pill brand" href="/"><span class="logo" aria-hidden="true">₹</span><strong>Dues Desk</strong></a>
       <nav class="pill tabs" id="tabs" aria-label="Sections">${tabs.map(([k, h]) => `<a href="${h}" class="${k === page ? 'on' : ''}" data-i18n="nav_${k}"></a>`).join('')}</nav>
       <div class="pill who">
-        <div class="lang" role="group" aria-label="Language"><button id="hi">हिन्दी</button><button id="en">English</button></div>
+        <div class="lang" role="group" aria-label="Language">${I18N.switcher()}</div>
         <span class="avatar" id="whoAv" aria-hidden="true">MS</span>
         <span class="who-text"><b id="whoName"></b><small id="whoSub"></small></span>
       </div>`;
@@ -174,7 +174,7 @@
     document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = t(e.dataset.i18n); });
     document.querySelectorAll('[data-i18n-title]').forEach((e) => { e.title = t(e.dataset.i18nTitle); });
     document.querySelectorAll('[data-i18n-ph]').forEach((e) => { e.placeholder = t(e.dataset.i18nPh); });
-    for (const l of ['hi', 'en']) { const b = $('#' + l); if (b) { b.classList.toggle('on', l === I18N.lang); b.setAttribute('aria-pressed', l === I18N.lang); } }
+    for (const l of I18N.codes) { const b = $('#' + l); if (b) { b.classList.toggle('on', l === I18N.lang); b.setAttribute('aria-pressed', l === I18N.lang); } }
   }
 
   function setTheme(v) {
@@ -186,7 +186,7 @@
     buildHeader();
     $('#themeLight').onclick = () => setTheme('light'); $('#themeDark').onclick = () => setTheme('dark');
     setTheme(document.documentElement.dataset.theme || 'light');
-    for (const l of ['hi', 'en']) $('#' + l).onclick = () => { I18N.lang = l; store.set('dd_lang', l); applyStatic(); renderWho(); renderers.forEach((fn) => fn()); renderBell(); };
+    for (const l of I18N.codes) if ($('#' + l)) $('#' + l).onclick = () => { I18N.lang = l; store.set('dd_lang', l); applyStatic(); renderWho(); renderers.forEach((fn) => fn()); renderBell(); };
   }
 
   // ---- your saved settings: shop name in the header, switches used by the bell and by the pages ----

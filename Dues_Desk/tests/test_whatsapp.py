@@ -6,7 +6,7 @@ import json
 import time
 
 import pytest #type: ignore
-from fastapi.testclient import TestClient
+from fastapi.testclient import TestClient    #type: ignore 
 
 import app as dd
 import whatsapp as W
@@ -21,7 +21,8 @@ def client(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv('WHATSAPP_DEMO', '1')
     dd.SESSIONS.clear(); W.wa.seen.clear(); W.wa.index.clear(); W.wa.pending.clear(); W.wa.hour.clear(); W.wa.tpl_log.clear()
-    return TestClient(dd.app)
+    with TestClient(dd.app) as c:      # `with` keeps one event loop for the whole test (the database driver needs that)
+        yield c
 
 
 def call(c, method, url, sid='s1', **body):
@@ -226,7 +227,7 @@ def test_graph_error_is_reported_and_nothing_is_saved(live, monkeypatch):
 
 def test_template_files_match_what_is_sent():
     defs = W.template_defs()
-    assert len(defs) == 6 and {d['language'] for d in defs} == {'en', 'hi'}
+    assert len(defs) == 15 and {d['language'] for d in defs} == {'en', 'hi', 'te', 'ta', 'kn'}   # 3 tones x 5 languages
     for d in defs:
         body = d['components'][0]
         assert body['text'].count('{{') == 7 and not body['text'].startswith('{{') and not body['text'].rstrip().endswith('}}')
@@ -310,10 +311,10 @@ def test_connect_templates_list_and_submit_only_the_missing_ones(connect, monkey
         return {'id': '1'}
     monkeypatch.setattr(W.wa, '_graph', graph)
     before = c.get('/api/whatsapp/templates').json()['templates']
-    assert [t['status'] for t in before].count('NOT_SUBMITTED') == 5 and before[0]['status'] == 'APPROVED'
+    assert [t['status'] for t in before].count('NOT_SUBMITTED') == 14 and before[0]['status'] == 'APPROVED'
     r = c.post('/api/whatsapp/templates').json()
-    assert len(posted) == 5 and ('dd_reminder_gentle_en', 'en') not in posted
-    assert sorted(x['result'] for x in r['results']).count('submitted') == 5 and all(t['status'] != 'NOT_SUBMITTED' for t in r['templates'])
+    assert len(posted) == 14 and ('dd_reminder_gentle_en', 'en') not in posted
+    assert sorted(x['result'] for x in r['results']).count('submitted') == 14 and all(t['status'] != 'NOT_SUBMITTED' for t in r['templates'])
 
 
 def test_webhook_handshake_and_calls_are_remembered_for_the_page(connect):

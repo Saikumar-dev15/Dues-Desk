@@ -1,13 +1,60 @@
+# docker compose up --build        -> app on http://localhost:3000, PostgreSQL behind it, data kept in the pgdata volume
 services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dues
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-before-real-users}
+      POSTGRES_DB: dues_desk
+    command: >
+      postgres -c max_connections=200 -c shared_buffers=256MB -c effective_cache_size=768MB
+               -c work_mem=8MB -c maintenance_work_mem=64MB -c wal_compression=on -c log_min_duration_statement=500
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dues -d dues_desk"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   dues-desk:
     build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
     ports:
       - "3000:3000"
     env_file:
-      - path: .env        
+      - path: .env
         required: false
+    environment:
+      DATABASE_URL: postgresql://dues:${POSTGRES_PASSWORD:-change-me-before-real-users}@db:5432/dues_desk
+      WEB_CONCURRENCY: ${WEB_CONCURRENCY:-2}
+      AUTH_MODE: ${AUTH_MODE:-required}
+      TRUST_PROXY: "1"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:3000/healthz').status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
     volumes:
-      - tts-cache:/app/.cache   
+      - tts-cache:/app/.cache
+
+  # Nightly backup: keeps 14 days of compressed dumps in ./backups   (restore: gunzip -c file.sql.gz | psql ...)
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:-change-me-before-real-users}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["sh", "-c", "while true; do pg_dump -h db -U dues dues_desk | gzip > /backups/dues_desk_$$(date +%F).sql.gz; find /backups -name '*.sql.gz' -mtime +14 -delete; sleep 86400; done"]
 
 volumes:
+  pgdata:
   tts-cache:

@@ -2,7 +2,7 @@
 
     python scripts/whatsapp_setup.py status      # who you are on WhatsApp, and the approval state of every template
     python scripts/whatsapp_setup.py profile     # logo, About, description, website, e-mail, category (what the buyer sees)
-    python scripts/whatsapp_setup.py templates   # submit the 6 reminder templates (3 tones x English/Hindi) to Meta for approval
+    python scripts/whatsapp_setup.py templates   # submit the 15 reminder templates (3 tones x English/Hindi/Telugu/Tamil/Kannada) to Meta for approval
     python scripts/whatsapp_setup.py subscribe   # make Meta send buyer replies and delivery ticks to your webhook
     python scripts/whatsapp_setup.py all         # profile + templates + subscribe
 
@@ -15,8 +15,8 @@ import os
 import sys
 from pathlib import Path
 
-import httpx
-from dotenv import load_dotenv
+import httpx          #type: ignore 
+from dotenv import load_dotenv     #type: ignore 
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))

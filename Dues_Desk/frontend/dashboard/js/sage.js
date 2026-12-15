@@ -10,8 +10,17 @@ const TXT = {
   hi: { hi: `नमस्ते, मैं ${NAME} हूँ`, intro: 'बोलिए या लिखिए। मैं due जोड़ सकता हूँ और बता सकता हूँ कि किसे याद दिलाना है।', ph: 'यहाँ लिखें…', idle: 'तैयार', listening: 'सुन रहा हूँ… रोकने के लिए माइक दबाएँ', thinking: 'समझ रहा हूँ…', speaking: 'बोल रहा हूँ…',
     add: 'नया due जोड़ो', remind: 'पहले किसे reminder भेजूँ?', all: 'मेरे सारे dues दिखाओ', show: '{b} दिखाओ', open: `${NAME} खोलें`, close: 'बंद करें', fresh: 'नई चैट', sound: 'आवाज़ में जवाब', mic: 'बोलें', send: 'भेजें', play: 'सुनें', sim: 'Buyer का जवाब सिमुलेट करें', sent: 'भेजा गया', demo: 'डेमो: अभी ग्राहक के फ़ोन पर कुछ नहीं जाता।', entry: 'नई एंट्री',
     f: ['नाम', 'रकम', 'सामान', 'वादा'], denied: 'माइक की अनुमति दें, फिर दोबारा दबाएँ। आप लिख भी सकते हैं।', nomic: 'इस ब्राउज़र में आवाज़ नहीं चलती। लिखकर बताइए।', fail: 'सर्वर से जवाब नहीं मिला। दोबारा कोशिश करें।', stt: 'अभी Sarvam आवाज़ नहीं चली। माइक फिर दबाएँ या लिखें।', sarvam: 'Sarvam आवाज़', browser: 'ब्राउज़र आवाज़' },
+  te: { hi: `నమస్తే, నేను ${NAME}`, intro: 'మాట్లాడండి లేదా టైప్ చేయండి. నేను బకాయి జోడించగలను, ముందుగా ఎవరికి రిమైండర్ పంపాలో చెప్పగలను.', ph: 'ఇక్కడ టైప్ చేయండి…', idle: 'సిద్ధం', listening: 'వింటున్నాను… ఆపడానికి మైక్ నొక్కండి', thinking: 'ఆలోచిస్తున్నాను…', speaking: 'మాట్లాడుతున్నాను…',
+    add: 'కొత్త బకాయి జోడించు', remind: 'ముందుగా ఎవరికి రిమైండర్ పంపాలి?', all: 'నా అన్ని బకాయిలు చూపించు', show: '{b} ను చూపించు', open: `${NAME} తెరవండి`, close: 'మూసివేయి', fresh: 'కొత్త చాట్', sound: 'వాయిస్ సమాధానాలు', mic: 'మాట్లాడండి', send: 'పంపు', play: 'వినండి', sim: 'కొనుగోలుదారు సమాధానం సిమ్యులేట్ చేయండి', sent: 'పంపబడింది', demo: 'డెమో: ఇంకా కొనుగోలుదారు ఫోన్‌కు ఏదీ వెళ్లదు.', entry: 'కొత్త ఎంట్రీ',
+    f: ['కొనుగోలుదారు', 'మొత్తం', 'దేనికి', 'వాగ్దానం'], denied: 'మైక్రోఫోన్‌కు అనుమతి ఇచ్చి, మళ్లీ నొక్కండి. టైప్ కూడా చేయవచ్చు.', nomic: 'ఈ బ్రౌజర్‌లో వాయిస్ పనిచేయదు. దయచేసి టైప్ చేయండి.', fail: 'సర్వర్‌ను చేరుకోలేకపోయాం. మళ్లీ ప్రయత్నించండి.', stt: 'ఇప్పుడు Sarvam వాయిస్ వాడలేకపోయాం. మైక్ మళ్లీ నొక్కండి లేదా టైప్ చేయండి.', sarvam: 'Sarvam వాయిస్', browser: 'బ్రౌజర్ వాయిస్' },
+  ta: { hi: `வணக்கம், நான் ${NAME}`, intro: 'பேசுங்கள் அல்லது தட்டச்சு செய்யுங்கள். நான் நிலுவையைச் சேர்க்கவும், முதலில் யாருக்கு நினைவூட்ட வேண்டும் என்று சொல்லவும் முடியும்.', ph: 'இங்கே தட்டச்சு செய்யுங்கள்…', idle: 'தயார்', listening: 'கேட்கிறேன்… நிறுத்த மைக்கை அழுத்துங்கள்', thinking: 'யோசிக்கிறேன்…', speaking: 'பேசுகிறேன்…',
+    add: 'புதிய நிலுவையைச் சேர்', remind: 'முதலில் யாருக்கு நினைவூட்டல் அனுப்ப வேண்டும்?', all: 'என் எல்லா நிலுவைகளையும் காட்டு', show: '{b} ஐக் காட்டு', open: `${NAME} ஐத் திறக்கவும்`, close: 'மூடு', fresh: 'புதிய உரையாடல்', sound: 'குரல் பதில்கள்', mic: 'பேசுங்கள்', send: 'அனுப்பு', play: 'கேளுங்கள்', sim: 'வாங்குபவர் பதிலை உருவகப்படுத்து', sent: 'அனுப்பப்பட்டது', demo: 'டெமோ: இன்னும் வாங்குபவரின் தொலைபேசிக்கு எதுவும் செல்லாது.', entry: 'புதிய பதிவு',
+    f: ['வாங்குபவர்', 'தொகை', 'எதற்கு', 'வாக்குறுதி'], denied: 'மைக்ரோஃபோனை அனுமதித்து, மீண்டும் அழுத்துங்கள். தட்டச்சும் செய்யலாம்.', nomic: 'இந்த உலாவியில் குரல் வேலை செய்யாது. தயவுசெய்து தட்டச்சு செய்யுங்கள்.', fail: 'சர்வரை அடைய முடியவில்லை. மீண்டும் முயலுங்கள்.', stt: 'இப்போது Sarvam குரலைப் பயன்படுத்த முடியவில்லை. மைக்கை மீண்டும் அழுத்துங்கள் அல்லது தட்டச்சு செய்யுங்கள்.', sarvam: 'Sarvam குரல்', browser: 'உலாவி குரல்' },
+  kn: { hi: `ನಮಸ್ಕಾರ, ನಾನು ${NAME}`, intro: 'ಮಾತನಾಡಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ. ನಾನು ಬಾಕಿ ಸೇರಿಸಬಲ್ಲೆ, ಮೊದಲು ಯಾರಿಗೆ ರಿಮೈಂಡರ್ ಕಳುಹಿಸಬೇಕು ಎಂದು ಹೇಳಬಲ್ಲೆ.', ph: 'ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ…', idle: 'ಸಿದ್ಧ', listening: 'ಕೇಳುತ್ತಿದ್ದೇನೆ… ನಿಲ್ಲಿಸಲು ಮೈಕ್ ಒತ್ತಿ', thinking: 'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ…', speaking: 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ…',
+    add: 'ಹೊಸ ಬಾಕಿ ಸೇರಿಸಿ', remind: 'ಮೊದಲು ಯಾರಿಗೆ ರಿಮೈಂಡರ್ ಕಳುಹಿಸಬೇಕು?', all: 'ನನ್ನ ಎಲ್ಲಾ ಬಾಕಿಗಳನ್ನು ತೋರಿಸು', show: '{b} ಅವರನ್ನು ತೋರಿಸು', open: `${NAME} ತೆರೆಯಿರಿ`, close: 'ಮುಚ್ಚಿ', fresh: 'ಹೊಸ ಚಾಟ್', sound: 'ಧ್ವನಿ ಉತ್ತರಗಳು', mic: 'ಮಾತನಾಡಿ', send: 'ಕಳುಹಿಸಿ', play: 'ಕೇಳಿ', sim: 'ಖರೀದಿದಾರರ ಉತ್ತರ ಅನುಕರಿಸಿ', sent: 'ಕಳುಹಿಸಲಾಗಿದೆ', demo: 'ಡೆಮೊ: ಇನ್ನೂ ಖರೀದಿದಾರರ ಫೋನ್‌ಗೆ ಏನೂ ಹೋಗುವುದಿಲ್ಲ.', entry: 'ಹೊಸ ನಮೂದು',
+    f: ['ಖರೀದಿದಾರ', 'ಮೊತ್ತ', 'ಯಾವುದಕ್ಕೆ', 'ಭರವಸೆ'], denied: 'ಮೈಕ್ರೋಫೋನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ, ಮತ್ತೆ ಒತ್ತಿ. ಟೈಪ್ ಕೂಡ ಮಾಡಬಹುದು.', nomic: 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಕೆಲಸ ಮಾಡುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ಟೈಪ್ ಮಾಡಿ.', fail: 'ಸರ್ವರ್ ತಲುಪಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', stt: 'ಈಗ Sarvam ಧ್ವನಿ ಬಳಸಲಾಗಲಿಲ್ಲ. ಮೈಕ್ ಮತ್ತೆ ಒತ್ತಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.', sarvam: 'Sarvam ಧ್ವನಿ', browser: 'ಬ್ರೌಸರ್ ಧ್ವನಿ' },
 };
-const U = () => TXT[I18N.lang];
+const U = () => TXT[I18N.lang] || TXT.en;
 const orb = (cls = '') => `<span class="sg-orb ${cls}" aria-hidden="true"><i></i><i></i></span>`;
 const SPK = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7"/></svg>';
 const RESET = '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4"/></svg>';
@@ -43,7 +52,7 @@ function hello() {
 }
 function labels() {
   const T = U(); V.sync(I18N.lang);
-  $('#sgText').placeholder = T.ph; $('#sgLang').textContent = I18N.lang === 'hi' ? 'EN' : 'हि';
+  $('#sgText').placeholder = T.ph; $('#sgLang').textContent = I18N.meta(I18N.next()).tag;   // shows the language a tap will switch to
   for (const [id, k] of [['#sgSound', 'sound'], ['#sgReset', 'fresh'], ['#sgClose', 'close'], ['#sgMic', 'mic'], ['.sg-send', 'send']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
   $('#sgSound').setAttribute('aria-pressed', sound); dock.setAttribute('aria-label', T.open); fab.setAttribute('aria-label', T.open);
   hello(); state(panel.dataset.state);
@@ -166,9 +175,9 @@ $('#sgForm').onsubmit = (e) => { e.preventDefault(); const t = $('#sgText').valu
 $('#sgSound').onclick = () => { sound = !sound; store.set('dd_sage_sound', sound ? '1' : '0'); $('#sgSound').setAttribute('aria-pressed', sound); if (!sound && panel.dataset.state === 'speaking') halt(); };
 $('#sgReset').onclick = async () => {
   if (busy) return; halt(); $('#sgLog').innerHTML = $('#sgLive').innerHTML = ''; $('#sgHello').hidden = false; last = {}; live = false;
-  try { await post('/api/turn', { text: I18N.lang === 'hi' ? 'शुरू से करें' : 'Start over' }); } catch { /* next message reports it */ }
+  try { await post('/api/turn', { text: 'Start over' }); /* the server understands this in every language */ } catch { /* next message reports it */ }
 };
-$('#sgLang').onclick = () => $(I18N.lang === 'hi' ? '#en' : '#hi').click();
+$('#sgLang').onclick = () => $('#' + I18N.next()).click();   // hi -> en -> te -> ta -> kn -> hi
 new MutationObserver(() => { halt(); live = false; $('#sgLive').innerHTML = ''; labels(); }).observe(root, { attributeFilter: ['lang'] });
 panel.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-say], [data-act]'); if (!b || busy) return;

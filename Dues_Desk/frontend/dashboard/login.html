@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="hi" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Dues Desk · Log in</title>
+  <script>try { var t = localStorage.getItem('dd_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/static/dashboard/css/dashboard.css">
+  <style>
+    .lg { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+    .lg-card { width: min(100%, 420px); background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 28px 24px 24px; }
+    .lg-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
+    .lg-brand { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+    .lg-brand .logo { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--accent); color: #fff; font-weight: 700; }
+    .lg h1 { font-size: 22px; line-height: 1.3; margin-bottom: 6px; }
+    .lg p.sub { color: var(--mut); margin-bottom: 20px; }
+    .lg label { display: block; font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+    .lg-row { display: flex; gap: 8px; }
+    .lg-cc { display: grid; place-items: center; padding: 0 14px; border-radius: 14px; background: var(--surface-2); font-weight: 600; }
+    .lg input { width: 100%; font: inherit; font-size: 18px; letter-spacing: .04em; padding: 13px 14px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); }
+    .lg input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    #code { text-align: center; letter-spacing: .5em; font-size: 22px; font-weight: 600; }
+    .lg .btn { width: 100%; margin-top: 14px; padding: 14px 20px; font-size: 15px; }
+    .lg .btn[disabled] { opacity: .55; cursor: default; }
+    .lg-err { min-height: 22px; margin-top: 10px; color: var(--red); font-size: 13.5px; }
+    .lg-links { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13.5px; color: var(--mut); }
+    .lg-links button, .lg-demo { color: var(--accent); font-weight: 600; }
+    .lg-links button[disabled] { color: var(--mut); cursor: default; }
+    .lg-demo { display: block; text-align: center; margin-top: 18px; font-size: 13.5px; }
+    .lg-note { color: var(--mut); font-size: 12.5px; text-align: center; margin-top: 18px; }
+    .lg-dev { margin-top: 12px; padding: 8px 12px; border-radius: 12px; background: var(--accent-soft); font-size: 13px; text-align: center; }
+    [hidden] { display: none !important; }
+    .lang button[lang="te"], .lang button[lang="ta"], .lang button[lang="kn"] { min-width: 30px; padding: 5px 9px; }
+  </style>
+</head>
+<body>
+<main class="lg">
+  <div class="lg-card">
+    <div class="lg-top">
+      <div class="lg-brand"><span class="logo" aria-hidden="true">₹</span>Dues Desk</div>
+      <div class="lang" role="group" aria-label="Language">
+        <button id="hi" lang="hi" title="हिन्दी">हिन्दी</button><button id="en" lang="en" title="English">English</button><button id="te" lang="te" title="తెలుగు">తె</button><button id="ta" lang="ta" title="தமிழ்">த</button><button id="kn" lang="kn" title="ಕನ್ನಡ">ಕ</button>
+      </div>
+    </div>
+
+    <section id="stepPhone">
+      <h1 data-i18n="login_title"></h1>
+      <p class="sub" data-i18n="login_sub"></p>
+      <label for="phone" data-i18n="login_phone"></label>
+      <div class="lg-row"><span class="lg-cc">+91</span><input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210"></div>
+      <button class="btn dark" id="send" data-i18n="login_send"></button>
+    </section>
+
+    <section id="stepCode" hidden>
+      <h1 data-i18n="login_title"></h1>
+      <p class="sub" id="sentTo"></p>
+      <label for="code" data-i18n="login_code"></label>
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······">
+      <button class="btn dark" id="verify" data-i18n="login_verify"></button>
+      <div class="lg-links"><button id="change" data-i18n="login_change"></button><button id="resend"></button></div>
+    </section>
+
+    <div class="lg-err" id="err" role="alert"></div>
+    <div class="lg-dev" id="dev" hidden></div>
+    <a class="lg-demo" id="demo" href="/" data-i18n="login_demo"></a>
+    <p class="lg-note" data-i18n="login_privacy"></p>
+  </div>
+</main>
+<script src="/static/dashboard/js/i18n.js"></script>
+<script src="/static/dashboard/js/i18n-login.js"></script>
+<script src="/static/dashboard/js/login.js"></script>
+</body>
+</html>

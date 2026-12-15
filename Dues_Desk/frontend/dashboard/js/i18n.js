@@ -55,13 +55,83 @@
     },
   };
 
+  // ---- languages ----
+  // To add another language: add a line here, give the backend the same code (lang_south.py / sarvam.py LANG) and ship a js/i18n-<code>.js pack.
+  // Any key a pack does not have yet falls back to English, so a half-translated language still works.
+  const LANGS = [
+    { code: 'hi', tag: 'हि', name: 'हिन्दी',  english: 'Hindi',   locale: 'hi-IN', font: 'Noto Sans Devanagari' },
+    { code: 'en', tag: 'EN', name: 'English', english: 'English', locale: 'en-IN' },
+    { code: 'te', tag: 'తె', name: 'తెలుగు',  english: 'Telugu',  locale: 'te-IN', font: 'Noto Sans Telugu' },
+    { code: 'ta', tag: 'த',  name: 'தமிழ்',   english: 'Tamil',   locale: 'ta-IN', font: 'Noto Sans Tamil' },
+    { code: 'kn', tag: 'ಕ',  name: 'ಕನ್ನಡ',   english: 'Kannada', locale: 'kn-IN', font: 'Noto Sans Kannada' },
+  ];
+  const CODES = LANGS.map((l) => l.code);
+  for (const c of CODES) DICT[c] = DICT[c] || {};
+  const meta = (c) => LANGS.find((l) => l.code === c) || LANGS[0];
+
+  // Telugu / Tamil / Kannada need their own font on phones and PCs that do not ship one. Loaded only when that language is chosen.
+  const fontsLoaded = new Set();
+  function loadFont(m) {
+    if (!m.font || fontsLoaded.has(m.font) || !document.head) return;
+    fontsLoaded.add(m.font);
+    const l = document.createElement('link');
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=' + m.font.replace(/ /g, '+') + ':wght@400;500;600;700&display=swap';
+    document.head.appendChild(l);
+    const st = document.createElement('style');
+    st.textContent = `html[lang="${m.code}"] body, html[lang="${m.code}"] button, html[lang="${m.code}"] input, html[lang="${m.code}"] select, html[lang="${m.code}"] textarea { font-family: 'Inter', '${m.font}', system-ui, sans-serif; }`;
+    document.head.appendChild(st);
+  }
+
+  // The Telugu / Tamil / Kannada text lives in its own file (js/i18n-<code>.js, about 11 KB zipped each), not in every page:
+  //  * the chosen language is also kept in a cookie (dd_lang); the server then adds that file to the page right after i18n.js,
+  //    so the words are in place before any page script runs;
+  //  * the first time a user picks one of these languages the file is fetched and the page reloads once to draw itself in it.
+  const PACKS = ['te', 'ta', 'kn'];
+  const packUrl = (c) => (document.currentScript && document.currentScript.src ? document.currentScript.src.replace(/i18n\.js(\?.*)?$/, '') : '/static/dashboard/js/') + 'i18n-' + c + '.js';
+  const PACK_URL = {};
+  for (const c of PACKS) PACK_URL[c] = packUrl(c);
+  function ensurePack(c) {
+    try { document.cookie = 'dd_lang=' + c + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e) { /* cookies blocked */ }
+    if (!PACKS.includes(c)) return;
+    if (Object.keys(DICT[c]).length > 0) { try { sessionStorage.removeItem('dd_pack_' + c); } catch (e) { /* ignore */ } return; }   // already in the page
+    let tried = false;
+    try { tried = !!sessionStorage.getItem('dd_pack_' + c); sessionStorage.setItem('dd_pack_' + c, '1'); } catch (e) { /* ignore */ }
+    if (tried) return;                                                          // reloaded once already: never loop, English fills the gaps
+    const el = document.createElement('script');
+    el.src = PACK_URL[c];
+    el.onload = () => location.reload();
+    el.onerror = () => { try { sessionStorage.removeItem('dd_pack_' + c); } catch (e) { /* ignore */ } };
+    document.head.appendChild(el);
+  }
+
   let lang = 'hi';
+  const listeners = [];
+  function setLang(v) {
+    lang = CODES.includes(v) ? v : 'hi';
+    const m = meta(lang);
+    if (document.documentElement) document.documentElement.lang = lang;
+    loadFont(m);
+    ensurePack(lang);
+    listeners.forEach((fn) => { try { fn(lang); } catch (e) { /* a listener must never break the page */ } });
+  }
   function t(key, p = {}) {
     const d = DICT[lang];
     const k = p.n === 1 && d[key + '_one'] ? key + '_one' : key;
     return (d[k] ?? DICT.en[k] ?? key).replace(/\{(\w+)\}/g, (_, name) => p[name] ?? '');
   }
-  // other files (i18n-features.js) add their own words: I18N.add({ en: {...}, hi: {...} })
-  function add(more) { for (const l of ['en', 'hi']) Object.assign(DICT[l], more[l] || {}); }
-  window.I18N = { t, add, get lang() { return lang; }, set lang(v) { lang = v === 'en' ? 'en' : 'hi'; } };
+  // other files (i18n-features.js, i18n-te.js ...) add their own words: I18N.add({ en: {...}, hi: {...}, te: {...} })
+  function add(more) { for (const l of Object.keys(more)) if (CODES.includes(l)) Object.assign(DICT[l], more[l] || {}); }
+  // the language buttons (same markup everywhere): <button id="hi">हिन्दी</button> ...
+  const switcher = () => LANGS.map((l) => `<button id="${l.code}" type="button" lang="${l.code}" title="${l.name}" aria-label="${l.name}">${l.code === 'en' || l.code === 'hi' ? l.name : l.tag}</button>`).join('');
+  window.I18N = {
+    t, add, LANGS, codes: CODES, meta, switcher,
+    get lang() { return lang; }, set lang(v) { setLang(v); },
+    get locale() { return meta(lang).locale; },
+    next() { return CODES[(CODES.indexOf(lang) + 1) % CODES.length]; },
+    onChange(fn) { listeners.push(fn); },
+    has(c) { return CODES.includes(c); },
+    dict(c) { return DICT[c]; },   // dev helper (tools/i18n_check.py)
+    missing(c) { return Object.keys(DICT.en).filter((k) => !(k in DICT[c])); },   // dev helper: I18N.missing('te') in the console
+  };
 })();

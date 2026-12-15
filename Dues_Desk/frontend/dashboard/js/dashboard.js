@@ -15,7 +15,7 @@
   // ---- formatting ----
   const inr = (n) => '₹' + new Intl.NumberFormat('en-IN').format(Math.round(n));
   const plural = (base, n) => t(n === 1 ? base + '_one' : base + '_many', { n });   // plural('dues', 1) -> "1 due"
-  const loc = () => (I18N.lang === 'hi' ? 'hi-IN' : 'en-IN');
+  const loc = () => I18N.locale;
   const fmtDate = (iso, o = { day: 'numeric', month: 'short' }) => new Intl.DateTimeFormat(loc(), o).format(new Date(iso + 'T00:00:00'));
 
   // ---- small icons ----
@@ -144,9 +144,9 @@
     document.documentElement.lang = I18N.lang;
     document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = t(e.dataset.i18n); });
     document.querySelectorAll('[data-i18n-title]').forEach((e) => { e.title = t(e.dataset.i18nTitle); });
-    for (const l of ['hi', 'en']) { const b = $('#' + l); b.classList.toggle('on', l === I18N.lang); b.setAttribute('aria-pressed', l === I18N.lang); }
+    for (const l of I18N.codes) { const b = $('#' + l); if (b) b.classList.toggle('on', l === I18N.lang); b.setAttribute('aria-pressed', l === I18N.lang); }
   }
-  for (const l of ['hi', 'en']) $('#' + l).onclick = () => { I18N.lang = l; store.set('dd_lang', l); applyStatic(); render(); };
+  for (const l of I18N.codes) if ($('#' + l)) $('#' + l).onclick = () => { I18N.lang = l; store.set('dd_lang', l); applyStatic(); render(); };
 
   function setTheme(v) {
     document.documentElement.dataset.theme = v; store.set('dd_theme', v);

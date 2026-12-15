@@ -11,7 +11,7 @@
   const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
   const CLOSE = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>';
 
-  const L = () => (I18N.lang === 'en' ? 'en' : 'hi');
+  const L = () => (I18N.lang === 'hi' ? 'hi' : 'en');   // help articles exist in Hindi and English; Telugu / Tamil / Kannada readers get English until they are translated
   const txt = (a) => a[L()];
   let cat = null, q = '', openId = null, showAll = false, results = null, checking = false;
 

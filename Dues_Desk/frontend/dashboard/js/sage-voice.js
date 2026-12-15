@@ -1,7 +1,7 @@
 // Microphone and speech for Sage. Uses I18N.lang, so voice always matches the dashboard language.
 window.SageVoice = (() => {
 'use strict';
-const TAG = { hi: 'hi-IN', en: 'en-IN' }, SR = window.SpeechRecognition || window.webkitSpeechRecognition, synth = window.speechSynthesis;
+const TAG = { hi: 'hi-IN', en: 'en-IN', te: 'te-IN', ta: 'ta-IN', kn: 'kn-IN' }, SR = window.SpeechRecognition || window.webkitSpeechRecognition, synth = window.speechSynthesis;
 const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let lang = 'en', clickResolve = null, rec = null, lastSpoken = '', orbEl = null, onState = () => {};

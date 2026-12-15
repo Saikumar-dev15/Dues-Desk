@@ -17,8 +17,12 @@ Modes (decided by the .env file, see .env.example)
   live  WHATSAPP_TOKEN + WHATSAPP_PHONE_NUMBER_ID are set (and WHATSAPP_DEMO is empty): real messages go out through Meta.
   off   neither: chats stay inside Dues Desk, exactly like before.
 
-Like the rest of the app, chats live in the in-memory session (session['ws']). Restarting the server clears them, and so
-clears the link between a buyer's phone number and your chat. Move sessions to a database before real customers use it.
+Where the chats live
+  logged in   chats are in the database (db/). The webhook (Meta calls it with no login) finds the owner of a buyer's phone in
+              the wa_contacts table and files the event in wa_events; the shopkeeper's next request applies it to their chat
+              (db/whatsapp_store.py, db/middleware.py). Restarts, several workers and several servers are all fine. The hourly /
+              daily sending limits count wa_messages rows, so they survive restarts too.
+  logged out  the demo keeps everything in memory (session['ws']) exactly as before: a restart clears it.
 """
 import asyncio
 import hmac
@@ -32,14 +36,32 @@ import secrets
 import time
 import uuid
 from collections import OrderedDict, deque
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import httpx
-from fastapi import Request
-from fastapi.responses import JSONResponse, PlainTextResponse
+import httpx        #type: ignore 
+from fastapi import Request      #type: ignore 
+from fastapi.responses import JSONResponse, PlainTextResponse       #type: ignore 
+
+from lang_south import MO as SOUTH_MO, SOUTH  # noqa: E402  (month names for Telugu / Tamil / Kannada reminders)
 
 log = logging.getLogger('dues-desk.whatsapp')
+
+# --- database mode (see db/whatsapp_store.py). With logged-in users the chats live in PostgreSQL, so three things are no longer kept
+# in this process: the "which chat does this delivery tick belong to" list, the sending limits, and where a buyer's reply goes.
+SCOPE = ContextVar('wa_scope', default=None)         # {session key: session}: apply a stored event to exactly one shopkeeper
+RATE = ContextVar('wa_rate', default=None)           # sending counts read from the database for the request in progress
+SENT = ContextVar('wa_sent', default=None)           # messages sent during this request; the database layer saves them with the chat
+
+
+def _key(sid):
+    """A logged-in user's session is keyed by their account, not by the sid the browser sends (the browser can send anything)."""
+    try:
+        from db.middleware import session_key
+        return session_key(sid)
+    except ImportError:
+        return sid
 
 ENV_PATH = Path(__file__).resolve().parent / '.env'   # the connect page writes your keys here
 SUPPORT = 'dues-desk'                 # id of the notifications chat (same as dashboard_extras.SUPPORT)
@@ -147,10 +169,31 @@ BODY = {
         'final': 'नमस्ते {{1}} जी, यह {{5}} की ओर से चालान {{3}} के ₹{{2}} का आखिरी रिमाइंडर है (देय तिथि {{4}})। कृपया आज ही {{6}} भुगतान करें या इस संदेश का जवाब देकर तारीख बताएँ। सहायता के लिए {{7}} पर संपर्क करें।',
     },
 }
-FOOTER = {'en': 'Sent via Dues Desk', 'hi': 'Dues Desk के ज़रिए भेजा गया'}
-BUTTONS = {'en': ["I'll pay today", 'Need more time', 'Already paid'], 'hi': ['आज भेजता हूँ', 'थोड़ा समय चाहिए', 'भुगतान हो चुका']}
+BODY['te'] = {
+    'gentle': 'నమస్తే {{1}} గారు, {{5}} నుండి ఒక సున్నితమైన రిమైండర్: ఇన్వాయిస్ {{3}} కు ₹{{2}} చెల్లింపు {{4}} నాటికి చేయాల్సి ఉంది. వీలైనప్పుడు {{6}} చెల్లించండి లేదా ఈ సందేశానికి సమాధానం ఇవ్వండి. సహాయం కోసం {{7}} ను సంప్రదించండి. ధన్యవాదాలు!',
+    'firm': 'నమస్తే {{1}} గారు, {{5}} కు ఇన్వాయిస్ {{3}} కింద ₹{{2}} చెల్లింపు ఇంకా పెండింగ్‌లో ఉంది. ఇది {{4}} నాటికి చెల్లించాల్సింది. దయచేసి ఈ రోజే {{6}} చెల్లించండి, లేదా ఎప్పుడు చెల్లించగలరో ఈ సందేశానికి సమాధానంగా చెప్పండి. సహాయం కోసం {{7}} ను సంప్రదించండి.',
+    'final': 'నమస్తే {{1}} గారు, ఇది {{5}} నుండి ₹{{2}} (ఇన్వాయిస్ {{3}}, గడువు {{4}}) కోసం చివరి రిమైండర్. దయచేసి ఈ రోజే {{6}} చెల్లించండి, లేదా ఈ సందేశానికి సమాధానం ఇచ్చి తేదీని నిర్ధారించండి. సహాయం కోసం {{7}} ను సంప్రదించండి.'}
+BODY['ta'] = {
+    'gentle': 'வணக்கம் {{1}}, {{5}} சார்பாக ஒரு நினைவூட்டல்: இன்வாய்ஸ் {{3}} க்கான ₹{{2}} கட்டணம் {{4}} அன்று செலுத்தியிருக்க வேண்டும். வசதியானபோது {{6}} செலுத்துங்கள் அல்லது இந்தச் செய்திக்குப் பதிலளியுங்கள். உதவிக்கு {{7}} ஐத் தொடர்பு கொள்ளுங்கள். நன்றி!',
+    'firm': 'வணக்கம் {{1}}, {{5}} க்கு இன்வாய்ஸ் {{3}} இன் ₹{{2}} கட்டணம் இன்னும் நிலுவையில் உள்ளது. இது {{4}} அன்றே செலுத்தியிருக்க வேண்டும். தயவுசெய்து இன்றே {{6}} செலுத்துங்கள், அல்லது எப்போது செலுத்த முடியும் என்று இந்தச் செய்திக்குப் பதிலளித்துச் சொல்லுங்கள். உதவிக்கு {{7}} ஐத் தொடர்பு கொள்ளுங்கள்.',
+    'final': 'வணக்கம் {{1}}, இது {{5}} சார்பாக ₹{{2}} (இன்வாய்ஸ் {{3}}, கடைசி தேதி {{4}}) தொகைக்கான இறுதி நினைவூட்டல். தயவுசெய்து இன்றே {{6}} செலுத்துங்கள் அல்லது இந்தச் செய்திக்குப் பதிலளித்து தேதியை உறுதிப்படுத்துங்கள். உதவிக்கு {{7}} ஐத் தொடர்பு கொள்ளுங்கள்.'}
+BODY['kn'] = {
+    'gentle': 'ನಮಸ್ಕಾರ {{1}} ಅವರೇ, {{5}} ಕಡೆಯಿಂದ ಒಂದು ರಿಮೈಂಡರ್: ಇನ್‌ವಾಯ್ಸ್ {{3}} ರ ₹{{2}} ಪಾವತಿ {{4}} ರ ಒಳಗೆ ಆಗಬೇಕಿತ್ತು. ಅನುಕೂಲವಾದಾಗ {{6}} ಪಾವತಿಸಿ ಅಥವಾ ಈ ಸಂದೇಶಕ್ಕೆ ಉತ್ತರಿಸಿ. ಸಹಾಯಕ್ಕಾಗಿ {{7}} ಅವರನ್ನು ಸಂಪರ್ಕಿಸಿ. ಧನ್ಯವಾದಗಳು!',
+    'firm': 'ನಮಸ್ಕಾರ {{1}} ಅವರೇ, {{5}} ಗೆ ಇನ್‌ವಾಯ್ಸ್ {{3}} ರ ₹{{2}} ಪಾವತಿ ಇನ್ನೂ ಬಾಕಿ ಇದೆ. ಇದು {{4}} ರ ಒಳಗೆ ಆಗಬೇಕಿತ್ತು. ದಯವಿಟ್ಟು ಇಂದೇ {{6}} ಪಾವತಿಸಿ, ಅಥವಾ ಯಾವಾಗ ಪಾವತಿಸಬಹುದು ಎಂದು ಈ ಸಂದೇಶಕ್ಕೆ ಉತ್ತರಿಸಿ ತಿಳಿಸಿ. ಸಹಾಯಕ್ಕಾಗಿ {{7}} ಅವರನ್ನು ಸಂಪರ್ಕಿಸಿ.',
+    'final': 'ನಮಸ್ಕಾರ {{1}} ಅವರೇ, ಇದು {{5}} ಕಡೆಯಿಂದ ₹{{2}} (ಇನ್‌ವಾಯ್ಸ್ {{3}}, ಗಡುವು {{4}}) ಪಾವತಿಯ ಕೊನೆಯ ರಿಮೈಂಡರ್. ದಯವಿಟ್ಟು ಇಂದೇ {{6}} ಪಾವತಿಸಿ ಅಥವಾ ಈ ಸಂದೇಶಕ್ಕೆ ಉತ್ತರಿಸಿ ದಿನಾಂಕ ದೃಢಪಡಿಸಿ. ಸಹಾಯಕ್ಕಾಗಿ {{7}} ಅವರನ್ನು ಸಂಪರ್ಕಿಸಿ.'}
+FOOTER = {'en': 'Sent via Dues Desk', 'hi': 'Dues Desk के ज़रिए भेजा गया', 'te': 'Dues Desk ద్వారా పంపబడింది', 'ta': 'Dues Desk மூலம் அனுப்பப்பட்டது', 'kn': 'Dues Desk ಮೂಲಕ ಕಳುಹಿಸಲಾಗಿದೆ'}
+BUTTONS = {'en': ["I'll pay today", 'Need more time', 'Already paid'], 'hi': ['आज भेजता हूँ', 'थोड़ा समय चाहिए', 'भुगतान हो चुका'],   # Meta allows 25 characters per button
+           'te': ['ఈ రోజే చెల్లిస్తాను', 'కొంచెం సమయం కావాలి', 'ఇప్పటికే చెల్లించాను'], 'ta': ['இன்றே செலுத்துகிறேன்', 'சிறிது நேரம் வேண்டும்', 'ஏற்கனவே செலுத்தினேன்'], 'kn': ['ಇಂದೇ ಪಾವತಿಸುತ್ತೇನೆ', 'ಸ್ವಲ್ಪ ಸಮಯ ಬೇಕು', 'ಈಗಾಗಲೇ ಪಾವತಿಸಿದ್ದೇನೆ']}
 EXAMPLE = {'en': ['Ramesh Textiles', '25,000', 'INV-2026-001', '19 Dec 2026', 'Sai Traders', 'to UPI ID saitraders@upi', '+91 98765 43210'],
-           'hi': ['रमेश टेक्सटाइल्स', '25,000', 'INV-2026-001', '19 दिसंबर 2026', 'साई ट्रेडर्स', 'UPI ID saitraders@upi पर', '+91 98765 43210']}
+           'hi': ['रमेश टेक्सटाइल्स', '25,000', 'INV-2026-001', '19 दिसंबर 2026', 'साई ट्रेडर्स', 'UPI ID saitraders@upi पर', '+91 98765 43210'],
+           'te': ['రమేష్ టెక్స్‌టైల్స్', '25,000', 'INV-2026-001', '19 డిసెంబర్ 2026', 'సాయి ట్రేడర్స్', 'UPI ID saitraders@upi ద్వారా', '+91 98765 43210'],
+           'ta': ['ரமேஷ் டெக்ஸ்டைல்ஸ்', '25,000', 'INV-2026-001', '19 டிசம்பர் 2026', 'சாய் டிரேடர்ஸ்', 'UPI ID saitraders@upi மூலம்', '+91 98765 43210'],
+           'kn': ['ರಮೇಶ್ ಟೆಕ್ಸ್‌ಟೈಲ್ಸ್', '25,000', 'INV-2026-001', '19 ಡಿಸೆಂಬರ್ 2026', 'ಸಾಯಿ ಟ್ರೇಡರ್ಸ್', 'UPI ID saitraders@upi ಮೂಲಕ', '+91 98765 43210']}
+LANGS = ('en', 'hi', 'te', 'ta', 'kn')   # one set of Meta templates per language (template name ends with the language code)
+# the little phrases that fill {{5}} {{6}} {{7}} when the shopkeeper has not set a shop name / UPI id / phone: (our shop, 'to UPI ID {upi}', as usual, this chat)
+PHRASES = {'en': ('our shop', 'to UPI ID {upi}', 'us as usual', 'us here'), 'hi': ('हमारी दुकान', 'UPI ID {upi} पर', 'हमेशा की तरह', 'इसी चैट'),
+           'te': ('మా దుకాణం', 'UPI ID {upi} ద్వారా', 'ఎప్పటిలాగే', 'ఇదే చాట్‌లో'), 'ta': ('எங்கள் கடை', 'UPI ID {upi} மூலம்', 'வழக்கம்போல்', 'இந்த உரையாடலில்'),
+           'kn': ('ನಮ್ಮ ಅಂಗಡಿ', 'UPI ID {upi} ಮೂಲಕ', 'ಎಂದಿನಂತೆ', 'ಇದೇ ಚಾಟ್‌ನಲ್ಲಿ')}
 MONTHS_HI = ['जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून', 'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर']
 
 
@@ -161,7 +204,7 @@ def template_name(lang, tone):
 def template_defs():
     """Every template Dues Desk uses, in the shape Meta's template API wants (used by scripts/whatsapp_setup.py)."""
     out = []
-    for lang in ('en', 'hi'):
+    for lang in LANGS:
         for tone in TONES:
             out.append({'name': template_name(lang, tone), 'language': lang, 'category': 'UTILITY', 'components': [
                 {'type': 'BODY', 'text': BODY[lang][tone], 'example': {'body_text': [EXAMPLE[lang]]}},
@@ -172,7 +215,7 @@ def template_defs():
 
 def render(lang, tone, params):
     """The exact text the buyer reads (also what is saved in your chat)."""
-    text = BODY[lang][tone]
+    text = (BODY.get(lang) or BODY['en'])[tone]
     for i, v in enumerate(params, 1):
         text = text.replace('{{%d}}' % i, v)
     return text
@@ -195,20 +238,23 @@ def _inr(n):
 
 def _date(d, lang):
     d = d.date() if hasattr(d, 'date') else d
-    return f'{d.day} {MONTHS_HI[d.month - 1]} {d.year}' if lang == 'hi' else f"{d.day} {d.strftime('%b')} {d.year}"
+    if lang == 'hi':
+        return f'{d.day} {MONTHS_HI[d.month - 1]} {d.year}'
+    if lang in SOUTH:
+        return f'{d.day} {SOUTH_MO[lang][d.month - 1]} {d.year}'
+    return f"{d.day} {d.strftime('%b')} {d.year}"
 
 
 def reminder_params(lang, due, settings):
     """The 7 template variables for one due. Never invents a UPI id: without a saved one the text says 'as usual'."""
     prof, ctl = settings.get('profile') or {}, settings.get('controls') or {}
-    shop = prof.get('shop') or prof.get('name') or ('हमारी दुकान' if lang == 'hi' else 'our shop')
+    lang = lang if lang in LANGS else 'en'
+    ph_shop, ph_upi, ph_usual, ph_chat = PHRASES[lang]
+    shop = prof.get('shop') or prof.get('name') or ph_shop
     upi = settings.get('upi') if ctl.get('includeUpi', True) else ''
-    if upi:
-        pay = f'UPI ID {upi} पर' if lang == 'hi' else f'to UPI ID {upi}'
-    else:
-        pay = 'हमेशा की तरह' if lang == 'hi' else 'us as usual'
+    pay = ph_upi.format(upi=upi) if upi else ph_usual
     mine = digits(prof.get('phone'))
-    contact = pretty(mine) if mine else ('इसी चैट' if lang == 'hi' else 'us here')
+    contact = pretty(mine) if mine else ph_chat
     return [_param(x) for x in (due['buyer'], _inr(due['amount']), due.get('inv') or '-', _date(due['date'], lang), shop, pay, contact)]
 
 
@@ -227,6 +273,10 @@ class WhatsApp:
         self.tasks = set()
         self.last_webhook = None              # when Meta last called POST /webhook/whatsapp (signed)
         self.last_verify = None               # when Meta last completed the webhook handshake
+        self.inbox = None                     # database inbox (db/whatsapp_store.py); None = chats only live in memory, as before
+
+    def _sessions(self):
+        return SCOPE.get() or self.sessions()
 
     # ----- config (read on every use, so editing .env + restart is enough) -----
     token = property(lambda self: _env('WHATSAPP_TOKEN'))
@@ -263,6 +313,16 @@ class WhatsApp:
 
     # ----- limits -----
     def _rate(self, sid, d, template):
+        sid, db = _key(sid), RATE.get()
+        if db is not None:                    # logged-in user: the limits count messages stored in the database, so they hold across restarts and workers
+            if db['hour'] + db['now'] >= int(_env('WHATSAPP_MAX_PER_HOUR', '40')):
+                raise WAError('rate_limited', 'too many messages this hour')
+            if template and db['tpl'].get(d, 0) >= int(_env('WHATSAPP_MAX_REMINDERS_PER_DAY', '3')):
+                raise WAError('rate_limited', 'this buyer already got the daily maximum of reminders')
+            db['now'] += 1
+            if template:
+                db['tpl'][d] = db['tpl'].get(d, 0) + 1
+            return
         now = time.time()
         if len(self.hour) > 5000:
             self.hour.clear(); self.tpl_log.clear()
@@ -323,10 +383,15 @@ class WhatsApp:
         msg['wa'] = {'id': wamid, 'status': 'sent', 'channel': channel, **(extra or {})}
         c['messages'].append(msg)
         c.setdefault('wa', {})['last_out'] = _iso(now)
+        sid = _key(sid)
         self.index[wamid] = (sid, c['id'])
         while len(self.index) > 20000:
             self.index.popitem(last=False)
-        w = self.sessions().get(sid, {}).get('ws')
+        sent = SENT.get()
+        if sent is not None:                  # logged in: remember it in the database too (who owns this wamid, and for the limits)
+            sent.append({'wamid': wamid, 'thread': c['id'], 'template': channel == 'template',
+                         'phone': self.phone_of(self._sessions().get(sid) or {}, c['id'])})
+        w = self._sessions().get(sid, {}).get('ws')
         if w is not None:
             touch(w)
         if wamid.startswith('demo.'):
@@ -339,6 +404,8 @@ class WhatsApp:
     async def _demo_ticks(self, wamid):
         for status, delay in (('delivered', 2), ('read', 5)):
             await asyncio.sleep(delay)
+            if self.inbox and str((self.index.get(wamid) or ('',))[0]).startswith('u:') and await self.inbox.add_status(wamid, status):
+                continue                      # stored in the inbox; the owner's chat updates on their next request
             self._status(wamid, status)
 
     async def send_text(self, sid, s, c, msg):
@@ -352,6 +419,7 @@ class WhatsApp:
     async def send_reminder(self, sid, s, c, msg, lang, tone, params):
         d = self._target(s, c)
         self._rate(sid, d, True)
+        lang = lang if lang in LANGS else 'en'
         name = template_name(lang, tone)
         if self.mode == 'demo':
             wamid = 'demo.' + uuid.uuid4().hex
@@ -391,9 +459,9 @@ class WhatsApp:
                 log.info('read receipt not sent: %s', e)
 
     # ----- ticks from Meta (or from the demo timer) -----
-    def _status(self, wamid, status, err=None, user_id=None):
-        ref = self.index.get(wamid)
-        s = self.sessions().get(ref[0]) if ref else None
+    def _status(self, wamid, status, err=None, user_id=None, ref=None):
+        ref = ref or self.index.get(wamid)      # ref = (session key, chat id); the database inbox passes it explicitly
+        s = self._sessions().get(ref[0]) if ref else None
         c = ((s or {}).get('ws') or {}).get('chats', {}).get(ref[1]) if ref else None
         if not c:
             self.pending[wamid] = (status, err)
@@ -429,7 +497,7 @@ class WhatsApp:
     def _route(self, phone, uid):
         """Which session and chat does a message from this phone (or BSUID) belong to? The one you last wrote to wins."""
         best = None
-        for sid, s in list(self.sessions().items()):
+        for sid, s in list(self._sessions().items()):
             w = s.get('ws') or {}
             for tid, p in (w.get('people') or {}).items():
                 c = (w.get('chats') or {}).get(tid) or {}
@@ -460,6 +528,64 @@ class WhatsApp:
             return None, None
         return '[This message type is not supported here]', None
 
+    @staticmethod
+    def _who(m, contacts):
+        phone = re.sub(r'\D', '', str(m.get('from') or '')) or re.sub(r'\D', '', str((contacts[0] if contacts else {}).get('wa_id') or ''))
+        uid = m.get('from_user_id') or m.get('user_id') or next((x.get('user_id') for x in contacts if x.get('user_id')), None)
+        return phone, uid
+
+    # ----- database mode: the webhook only files events; the owner's next request applies them (see db/whatsapp_store.py) -----
+    async def ingest(self, payload):
+        """POST /webhook/whatsapp. Events for logged-in shopkeepers go to the database inbox; anything else (the logged-out demo)
+        is handled in memory exactly as before."""
+        if not self.inbox:
+            return self.handle(payload)
+        rest = {'entry': []}
+        for entry in payload.get('entry') or []:
+            keep = []
+            for ch in entry.get('changes') or []:
+                field, v = ch.get('field'), ch.get('value') or {}
+                if field != 'messages':
+                    keep.append(ch)
+                    continue
+                meta, contacts = v.get('metadata') or {}, v.get('contacts') or []
+                if self.mode == 'live' and meta.get('phone_number_id') and str(meta['phone_number_id']) != self.phone_id:
+                    continue
+                rest_msgs, rest_st = [], []
+                for m in v.get('messages') or []:
+                    phone, uid = self._who(m, contacts)
+                    if not await self.inbox.add_message(m, phone, uid, meta, contacts):
+                        rest_msgs.append(m)
+                for st in v.get('statuses') or []:
+                    ref = self.index.get(st.get('id'))
+                    if (ref and not str(ref[0]).startswith('u:')) or not await self.inbox.add_status_event(st):
+                        rest_st.append(st)      # the logged-out demo (or a tick we cannot place yet: it waits in memory like before)
+                if rest_msgs or rest_st:
+                    keep.append({'field': 'messages', 'value': {**v, 'messages': rest_msgs, 'statuses': rest_st}})
+            if keep:
+                rest['entry'].append({**entry, 'changes': keep})
+        if rest['entry']:
+            self.handle(rest)
+
+    def apply_events(self, key, s, events):
+        """Apply stored inbox events to one shopkeeper's session (called by the database layer while that user's data is loaded)."""
+        tok = SCOPE.set({key: s})
+        try:
+            for ev in events:
+                d = ev['data']
+                if ev['kind'] == 'message':
+                    self._messages({'metadata': d.get('metadata') or {}, 'contacts': d.get('contacts') or [], 'messages': [d['message']]}, dedupe=False)
+                else:
+                    st = d.get('status') or {}
+                    ref = (key, d['thread']) if d.get('thread') else None
+                    if st.get('status') in ('sent', 'delivered', 'read'):
+                        self._status(ev['wamid'], st['status'], user_id=st.get('recipient_user_id'), ref=ref)
+                    elif st.get('status') == 'failed':
+                        e = (st.get('errors') or [{}])[0]
+                        self._status(ev['wamid'], 'failed', {'code': e.get('code'), 'kind': GRAPH_ERRORS.get(e.get('code'), 'wa_error'), 'title': e.get('title') or e.get('message') or ''}, ref=ref)
+        finally:
+            SCOPE.reset(tok)
+
     def handle(self, payload):
         for entry in payload.get('entry') or []:
             for ch in entry.get('changes') or []:
@@ -469,20 +595,20 @@ class WhatsApp:
                 elif field in ('message_template_status_update', 'phone_number_name_update', 'phone_number_quality_update', 'account_update', 'template_category_update'):
                     log.info('WhatsApp notice %s: %s', field, json.dumps(v)[:300])
 
-    def _messages(self, v):
+    def _messages(self, v, dedupe=True):
         meta = v.get('metadata') or {}
         if self.mode == 'live' and meta.get('phone_number_id') and str(meta['phone_number_id']) != self.phone_id:
             return
         contacts = v.get('contacts') or []
         for m in v.get('messages') or []:
             wamid = m.get('id')
-            if not wamid or wamid in self.seen:
+            if not wamid or (dedupe and wamid in self.seen):
                 continue
-            self.seen[wamid] = 1
-            while len(self.seen) > 5000:
-                self.seen.popitem(last=False)
-            phone = re.sub(r'\D', '', str(m.get('from') or '')) or re.sub(r'\D', '', str((contacts[0] if contacts else {}).get('wa_id') or ''))
-            uid = m.get('from_user_id') or m.get('user_id') or next((x.get('user_id') for x in contacts if x.get('user_id')), None)
+            if dedupe:                        # stored events were already de-duplicated by the database (unique id)
+                self.seen[wamid] = 1
+                while len(self.seen) > 5000:
+                    self.seen.popitem(last=False)
+            phone, uid = self._who(m, contacts)
             text, payload = self._body(m)
             if text is None:
                 continue
@@ -602,9 +728,11 @@ def register(app, get_sessions):
         except ValueError:
             return PlainTextResponse('bad json', status_code=400)
         try:
-            wa.handle(payload)
-        except Exception:                          # always answer 200, otherwise Meta keeps retrying the same call
-            log.exception('WhatsApp webhook handling failed')
+            await wa.ingest(payload)
+        except Exception as e:
+            if getattr(e, 'retry', False):          # the database could not take it: say so, Meta sends the same call again later
+                return PlainTextResponse('try again', status_code=503)
+            log.exception('WhatsApp webhook handling failed')   # any other bug: answer 200, otherwise Meta keeps retrying the same call
         return PlainTextResponse('ok')
 
     @app.get('/api/whatsapp/status')
