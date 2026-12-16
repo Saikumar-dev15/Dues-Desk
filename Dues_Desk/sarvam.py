@@ -3,7 +3,7 @@
 Speed features
   * one shared HTTP client with keep-alive (no TLS handshake on every turn)
   * TTS results cached in memory (repeated prompts cost 0 ms and 0 credits while the server runs)
-  * ONLY the texts registered with keep() (the simulated buyer reply) are also saved to disk
+  * nothing is saved to disk: voice lives in memory only, so no audio of a buyer's words is ever stored
   * identical TTS requests that are already running are shared (de-duplicated)
   * TTS for the next reply starts on the server the moment the reply is known
 """
@@ -63,7 +63,6 @@ class Sarvam:
         self.mem = OrderedDict()
         self.mem_max = 400
         self.inflight = {}
-        self.keep_texts = set()  # (lang, spoken text) pairs that are allowed to be saved on disk
         self.client = None
         self.sem = None
 
@@ -82,10 +81,6 @@ class Sarvam:
             timeout=httpx.Timeout(20.0, connect=6.0),
             limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=60),
         )
-        try:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-        except OSError:
-            pass
 
     async def close(self):
         if self.client is not None:
@@ -149,13 +144,6 @@ class Sarvam:
         raw = f'{self.tts_model}|{self.speaker[lang]}|{lang}|{self.pace}|{self.codec}|{self.rate}|{text}'
         return hashlib.sha1(raw.encode('utf-8')).hexdigest()
 
-    def _path(self, key):
-        return self.cache_dir / f'{key}.{self.codec}'
-
-    def keep(self, text, lang):
-        """Mark a sentence as 'save this audio file on disk'. Every other sentence stays in memory only."""
-        self.keep_texts.add((lang, tts_text(text, lang)))
-
     def _remember(self, key, audio):
         self.mem[key] = audio
         self.mem.move_to_end(key)
@@ -175,15 +163,6 @@ class Sarvam:
         if key in self.mem:
             self.mem.move_to_end(key)
             return self.mem[key]
-        if (lang, text) in self.keep_texts:  # disk is only used for the buyer reply
-            try:
-                p = self._path(key)
-                if p.exists():
-                    audio = p.read_bytes()
-                    self._remember(key, audio)
-                    return audio
-            except OSError:
-                pass
         task = self.inflight.get(key)
         if task is None:
             task = asyncio.ensure_future(self._synth(key, text, lang))
@@ -220,9 +199,4 @@ class Sarvam:
             raise SarvamError(502, 'no audio returned')
         audio = base64.b64decode(''.join(audios))
         self._remember(key, audio)
-        if (lang, text) in self.keep_texts:  # save to disk ONLY the buyer's simulated reply
-            try:
-                self._path(key).write_bytes(audio)
-            except OSError:
-                pass
         return audio

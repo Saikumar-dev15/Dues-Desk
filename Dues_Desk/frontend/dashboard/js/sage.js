@@ -6,10 +6,10 @@ const V = SageVoice, { $, esc, inr, sid, store, I } = Shell;
 const TXT = {
   en: { hi: `Hi, I’m ${NAME}`, intro: 'Speak or type. I can add a due and tell you whom to remind.', ph: 'Type here…', idle: 'Ready', listening: 'Listening… tap the mic to stop', thinking: 'Working it out…', speaking: 'Speaking…',
     add: 'Add a new due', remind: 'Who should I remind first?', all: 'Show all dues', show: 'Show {b}', open: `Open ${NAME}`, close: 'Close', fresh: 'New chat', sound: 'Voice replies', mic: 'Speak', send: 'Send', play: 'Play', sim: 'Simulate buyer reply', sent: 'Sent', demo: 'Demo: nothing reaches the buyer’s phone yet.', entry: 'New entry',
-    f: ['Buyer', 'Amount', 'For', 'Promise'], denied: 'Allow the microphone, then tap it again. You can also type.', nomic: 'Voice does not work in this browser here. Please type.', fail: 'Could not reach the server. Try again.', stt: 'I could not use Sarvam voice just now. Tap the mic again or type.', sarvam: 'Sarvam voice', browser: 'Browser voice' },
+    f: ['Buyer', 'Amount', 'For', 'Promise'], denied: 'Allow the microphone, then tap it again. You can also type.', nomic: 'Voice does not work in this browser here. Please type.', fail: 'Could not reach the server. Try again.', stt: 'I could not use Sarvam voice just now. Tap the mic again or type.', sarvam: 'Sarvam voice', browser: 'Browser voice', sentWa: 'Reminder sent on WhatsApp.', sentDemo: 'Demo: the reminder is saved in the chat. Nothing reached the buyer’s phone.', sentChat: 'Reminder saved in the buyer’s chat.', noPhone: 'No phone number for this buyer, so the reminder is saved in the chat only.', sendFail: 'Could not send the reminder. Please try again.', typeNumber: 'Please type or enter the phone number here.' },
   hi: { hi: `नमस्ते, मैं ${NAME} हूँ`, intro: 'बोलिए या लिखिए। मैं due जोड़ सकता हूँ और बता सकता हूँ कि किसे याद दिलाना है।', ph: 'यहाँ लिखें…', idle: 'तैयार', listening: 'सुन रहा हूँ… रोकने के लिए माइक दबाएँ', thinking: 'समझ रहा हूँ…', speaking: 'बोल रहा हूँ…',
     add: 'नया due जोड़ो', remind: 'पहले किसे reminder भेजूँ?', all: 'मेरे सारे dues दिखाओ', show: '{b} दिखाओ', open: `${NAME} खोलें`, close: 'बंद करें', fresh: 'नई चैट', sound: 'आवाज़ में जवाब', mic: 'बोलें', send: 'भेजें', play: 'सुनें', sim: 'Buyer का जवाब सिमुलेट करें', sent: 'भेजा गया', demo: 'डेमो: अभी ग्राहक के फ़ोन पर कुछ नहीं जाता।', entry: 'नई एंट्री',
-    f: ['नाम', 'रकम', 'सामान', 'वादा'], denied: 'माइक की अनुमति दें, फिर दोबारा दबाएँ। आप लिख भी सकते हैं।', nomic: 'इस ब्राउज़र में आवाज़ नहीं चलती। लिखकर बताइए।', fail: 'सर्वर से जवाब नहीं मिला। दोबारा कोशिश करें।', stt: 'अभी Sarvam आवाज़ नहीं चली। माइक फिर दबाएँ या लिखें।', sarvam: 'Sarvam आवाज़', browser: 'ब्राउज़र आवाज़' },
+    f: ['नाम', 'रकम', 'सामान', 'वादा'], denied: 'माइक की अनुमति दें, फिर दोबारा दबाएँ। आप लिख भी सकते हैं।', nomic: 'इस ब्राउज़र में आवाज़ नहीं चलती। लिखकर बताइए।', fail: 'सर्वर से जवाब नहीं मिला। दोबारा कोशिश करें।', stt: 'अभी Sarvam आवाज़ नहीं चली। माइक फिर दबाएँ या लिखें।', sarvam: 'Sarvam आवाज़', browser: 'ब्राउज़र आवाज़', sentWa: 'Reminder WhatsApp पर भेजा गया।', sentDemo: 'डेमो: reminder chat में सेव हुआ। अभी ग्राहक के फ़ोन पर कुछ नहीं गया।', sentChat: 'Reminder ग्राहक की chat में सेव हुआ।', noPhone: 'इस ग्राहक का फ़ोन नंबर नहीं है, इसलिए reminder सिर्फ़ chat में सेव हुआ।', sendFail: 'Reminder नहीं भेजा जा सका। फिर से कोशिश करें।', typeNumber: 'फ़ोन नंबर यहीं टाइप करके लिखिए।' },
   te: { hi: `నమస్తే, నేను ${NAME}`, intro: 'మాట్లాడండి లేదా టైప్ చేయండి. నేను బకాయి జోడించగలను, ముందుగా ఎవరికి రిమైండర్ పంపాలో చెప్పగలను.', ph: 'ఇక్కడ టైప్ చేయండి…', idle: 'సిద్ధం', listening: 'వింటున్నాను… ఆపడానికి మైక్ నొక్కండి', thinking: 'ఆలోచిస్తున్నాను…', speaking: 'మాట్లాడుతున్నాను…',
     add: 'కొత్త బకాయి జోడించు', remind: 'ముందుగా ఎవరికి రిమైండర్ పంపాలి?', all: 'నా అన్ని బకాయిలు చూపించు', show: '{b} ను చూపించు', open: `${NAME} తెరవండి`, close: 'మూసివేయి', fresh: 'కొత్త చాట్', sound: 'వాయిస్ సమాధానాలు', mic: 'మాట్లాడండి', send: 'పంపు', play: 'వినండి', sim: 'కొనుగోలుదారు సమాధానం సిమ్యులేట్ చేయండి', sent: 'పంపబడింది', demo: 'డెమో: ఇంకా కొనుగోలుదారు ఫోన్‌కు ఏదీ వెళ్లదు.', entry: 'కొత్త ఎంట్రీ',
     f: ['కొనుగోలుదారు', 'మొత్తం', 'దేనికి', 'వాగ్దానం'], denied: 'మైక్రోఫోన్‌కు అనుమతి ఇచ్చి, మళ్లీ నొక్కండి. టైప్ కూడా చేయవచ్చు.', nomic: 'ఈ బ్రౌజర్‌లో వాయిస్ పనిచేయదు. దయచేసి టైప్ చేయండి.', fail: 'సర్వర్‌ను చేరుకోలేకపోయాం. మళ్లీ ప్రయత్నించండి.', stt: 'ఇప్పుడు Sarvam వాయిస్ వాడలేకపోయాం. మైక్ మళ్లీ నొక్కండి లేదా టైప్ చేయండి.', sarvam: 'Sarvam వాయిస్', browser: 'బ్రౌజర్ వాయిస్' },
@@ -36,7 +36,7 @@ const fab = document.createElement('button'); fab.type = 'button'; fab.className
 document.body.append(scrim, panel, fab);
 const dock = $('#sageDock'); dock.innerHTML = orb();
 
-let engine = 'browser', token = 0, busy = false, live = false, voice = false, last = {};
+let engine = 'browser', token = 0, busy = false, live = false, voice = false, last = {}, step = '';
 let sound = store.get('dd_sage_sound') !== '0';
 const ready = fetch('/api/config').then((r) => r.json()).then((c) => { engine = c.sarvam ? 'sarvam' : 'browser'; state('idle'); }).catch(() => {});
 
@@ -63,7 +63,7 @@ function drawLive(r) {
   if (d) h += `<section class="sg-card"><b>${T.entry}</b><dl>${[d.buyer, d.amount ? inr(d.amount) : '', d.reason, d.date].map((v, i) => `<dt>${T.f[i]}</dt><dd>${esc(v || '—')}</dd>`).join('')}</dl></section>`;
   if (m) {
     const upi = (Shell.settings && Shell.settings.upi) || 'demo@upi';
-    h += `<section class="sg-card"><p>${esc(m.text)}</p><code>upi://pay?pa=${esc(upi)}&amp;am=${m.amount}&amp;cu=INR</code><div class="sg-row"><button type="button" data-act="play">${T.play}</button>${m.sentAt ? `<button type="button" data-act="reply">${T.sim}</button><span>✓ ${T.sent} ${esc(m.sentAt)}</span>` : ''}</div>${m.sentAt ? `<small>${T.demo}</small>` : ''}</section>`;
+    h += `<section class="sg-card"><p>${esc(m.text)}</p><code>upi://pay?pa=${esc(upi)}&amp;am=${m.amount}&amp;cu=INR</code><div class="sg-row"><button type="button" data-act="play">${T.play}</button></div></section>`;
   }
   const btns = [...(r.opts || []).map((o) => o.label), ...(r.step === 'greet' ? [] : r.chips || [])];
   if (r.hint) h += `<p class="sg-hint">${esc(r.hint)}</p>`;
@@ -119,13 +119,15 @@ async function turn(input, starter) {
 }
 
 async function show(res, my) {
-  last = res; live = !(res.done || res.end);
+  last = res; live = !(res.done || res.end); step = res.step || '';
   (res.say || []).forEach((l, i) => say(res.who && res.who[i] === 'buyer' ? 'buyer' : 'bot', l));
   drawLive(res);
   if (res.step === 'ask_rem' || res.who) { document.dispatchEvent(new Event('dd:changed')); Shell.refreshBell(); }
   if (my !== token) return;
+  if (res.send) sendReminder(res.send);   // the owner said yes: send it (not awaited, so the voice goes on)
   if (voice && sound) await speak(res.say || [], my, res.slow);
   if (my !== token) return;
+  if (res.step === 'ask_phone') { voice = false; $('#sgText').focus({ preventScroll: true }); }   // a phone number is typed, never spoken
   if (!voice || !live) { halt(); return; }
   const sarvam = engine === 'sarvam';
   if (!sarvam && !V.hasSR) { halt(); say('note', U().nomic); return; }
@@ -133,6 +135,15 @@ async function show(res, my) {
   if (my !== token || heard.event === 'aborted') return;
   if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network', 'error', 'unsupported'].includes(heard.event)) { halt(); say('note', heard.event === 'not-allowed' ? U().denied : U().nomic); return; }
   turn(heard);
+}
+
+// the owner said yes: the server sends the reminder the same way the Invoices page does (WhatsApp when connected, else the chat)
+async function sendReminder(job) {
+  const T = (k) => U()[k] || TXT.en[k];
+  try {
+    const r = await post('/api/invoices/remind', { id: job.id, tone: job.tone });
+    say('bot', { whatsapp: T('sentWa'), demo: T('sentDemo'), no_phone: T('noPhone') }[r.via] || T('sentChat'));
+  } catch { say('note', T('sendFail')); }
 }
 
 // must run directly inside a tap: phones only allow the mic and sound that way
@@ -170,7 +181,10 @@ addEventListener('popstate', () => shut(true));
 addEventListener('keydown', (e) => { if (e.key === 'Escape') shut(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) halt(); });
 dock.onclick = fab.onclick = open; scrim.onclick = $('#sgClose').onclick = () => shut();
-$('#sgMic').onclick = () => (voice ? halt() : startVoice(null));
+$('#sgMic').onclick = () => {
+  if (step === 'ask_phone' && !voice) { say('note', U().typeNumber || TXT.en.typeNumber); return; }
+  if (voice) halt(); else startVoice(null);
+};
 $('#sgForm').onsubmit = (e) => { e.preventDefault(); const t = $('#sgText').value.trim(); if (!t || busy) return; $('#sgText').value = ''; halt(); turn({ text: t }); };
 $('#sgSound').onclick = () => { sound = !sound; store.set('dd_sage_sound', sound ? '1' : '0'); $('#sgSound').setAttribute('aria-pressed', sound); if (!sound && panel.dataset.state === 'speaking') halt(); };
 $('#sgReset').onclick = async () => {
@@ -185,7 +199,6 @@ panel.addEventListener('click', async (e) => {
   V.unlockAudio(); halt();
   const my = token;
   if (b.dataset.act === 'play') { await speak([last.reminder.text], my); if (my === token) state('idle'); return; }
-  try { const r = await post('/api/reply'); if (r.say && r.say.length) await show(r, my); } catch { say('note', U().fail); }
 });
 // dashboard buttons: Add due (speak) and Send reminder / Remind (read)
 document.addEventListener('click', (e) => {

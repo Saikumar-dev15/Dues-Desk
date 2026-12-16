@@ -188,10 +188,7 @@ def _calendar(s):
         due = d['date'].date()
         items.append({'id': 'due-' + d['id'], 'source': 'due', 'date': due.isoformat(), 'time': None, 'type': 'income', 'title': d['buyer'],
                       'amount': d['amount'], 'late': due < today, 'invoice': d['id']})
-        np = d.get('new_promise')
-        if d.get('replied') and np:
-            items.append({'id': 'promise-' + d['id'], 'source': 'promise', 'date': np.date().isoformat(), 'time': None, 'type': 'income',
-                          'title': d['buyer'], 'amount': d['amount'], 'late': np.date() < today, 'invoice': d['id']})
+        # one entry per due, on the date the owner entered: a buyer's reply never adds a second date
     items.sort(key=lambda i: (i['date'], i['time'] or '00:00'))
     return {'today': today.isoformat(), 'items': items}
 
@@ -421,7 +418,7 @@ def register(app, get_session, reminder_text):
             return _fail('no_phone', 409)          # WhatsApp is the only channel but this buyer has no phone number yet
         lang = j.get('lang') if j.get('lang') in ('hi', 'en') else 'hi'
         late = max(0, (date.today() - d['date'].date()).days)
-        tone = _tone(late) if st['controls']['smartTone'] else 'gentle'
+        tone = j.get('tone') if j.get('tone') in ('gentle', 'firm', 'final') else (_tone(late) if st['controls']['smartTone'] else 'gentle')  # Sage sends the tone the owner chose
         msg = {'id': _id('m'), 'from': 'me', 'kind': 'reminder', 'at': _iso(datetime.now()), 'amount': d['amount'], 'invoice': d['id'], 'number': d['inv']}
         result = 'chat'
         if linked:

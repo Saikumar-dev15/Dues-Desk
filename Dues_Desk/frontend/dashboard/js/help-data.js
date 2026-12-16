@@ -99,12 +99,12 @@ window.HELP = {
 
     { id: 'd_overdue', cat: 'dues', kw: 'overdue late new promise date buyer replied promised status',
       go: ['/calendar', 'Open Calendar', 'कैलेंडर खोलें'],
-      en: { q: 'A due shows “Overdue” but the buyer promised a new date',
-            p: 'A due is overdue when its promised date has passed and it is not paid. A new date given in the buyer’s reply is shown separately as “New promise”.',
-            steps: ['Open Calendar. The due also appears on the new promise date.', 'When the money arrives, open Invoices and press Mark as paid. It leaves the overdue total at once.', 'The date you enter for a new due is saved exactly as you gave it; the buyer’s reply never overwrites it.'] },
-      hi: { q: 'Due “देर” दिखा रहा है जबकि ग्राहक ने नई तारीख दी है',
-            p: 'वादे की तारीख निकल गई और भुगतान नहीं हुआ तो due “देर” माना जाता है। ग्राहक के जवाब में मिली नई तारीख अलग से “नया वादा” दिखती है।',
-            steps: ['कैलेंडर खोलें। Due नई वादे वाली तारीख पर भी दिखता है।', 'पैसे आ जाएँ तो इनवॉइस खोलकर चुकाया हुआ दबाएँ। वह तुरंत देर वाली कुल रकम से हट जाता है।', 'नए due की जो तारीख आप डालते हैं वही सेव रहती है; ग्राहक का जवाब उसे नहीं बदलता।'] } },
+      en: { q: 'A due shows “Overdue” but the buyer has said they will pay later',
+            p: 'A due is overdue when its promised date has passed and it is not paid. Nothing the buyer says changes the date: only the date you entered is kept.',
+            steps: ['Open Calendar. The due is shown on the date you entered.', 'When the money arrives, open Invoices and press Mark as paid. It leaves the overdue total at once.', 'The date you enter for a new due is saved exactly as you gave it.'] },
+      hi: { q: 'Due “देर” दिखा रहा है, पर ग्राहक ने अभी तक भुगतान नहीं किया',
+            p: 'वादे की तारीख निकल गई और भुगतान नहीं हुआ तो due “देर” माना जाता है। ग्राहक की किसी बात से तारीख नहीं बदलती, सिर्फ़ वही तारीख रहती है जो आपने डाली थी।',
+            steps: ['कैलेंडर खोलें। Due उसी तारीख पर दिखता है जो आपने डाली थी।', 'पैसे आ जाएँ तो इनवॉइस खोलकर चुकाया हुआ दबाएँ। वह तुरंत देर वाली कुल रकम से हट जाता है।', 'नए due की जो तारीख आप डालते हैं वही सेव रहती है।'] } },
 
     { id: 'd_invoice', cat: 'dues', kw: 'new invoice create error check buyer amount date invalid',
       go: ['/invoices', 'Open Invoices', 'इनवॉइस खोलें'],

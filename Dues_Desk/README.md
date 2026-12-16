@@ -1,10 +1,10 @@
 # Dues Desk (Python / FastAPI + Sarvam AI voice)
 
 Voice-first receivables recovery for micro and small suppliers in India.
-Python (`app.py`) runs all the logic: parsing Hindi/English speech, the conversation state machine, reminder text and the simulated buyer reply.
+Python (`app.py`) runs all the logic: parsing Hindi/English speech, the conversation state machine, the reminder steps and reminder text.
 **Sarvam AI** (`sarvam.py`) provides the voice: speech-to-text (Saaras) and text-to-speech (Bulbul). The browser only records, plays and draws.
 
-**Core flow:** speak a due -> read back -> confirm yes/no -> save -> pick tone -> reminder preview -> confirm -> sent -> simulated buyer reply updates the promise date.
+**Core flow:** speak a due -> read back -> confirm yes/no -> save -> "Do you want to send a reminder?" yes/no -> if the buyer has no saved number, type it and it is checked and saved -> "Send the reminder now?" yes/no -> pick tone (gentle, firm or final) -> reminder preview -> confirm -> sent. Nothing the buyer says is stored: only the date you entered.
 
 ## Run
 ```bash
@@ -24,14 +24,14 @@ docker compose up --build     # reads SARVAM_API_KEY from .env at run time; the 
 Open http://localhost:3000.
 
 ## Files
-- `app.py` parsing, state machine, API: `/api/start`, `/api/turn`, `/api/voice` (audio in), `/api/tts` (audio out), `/api/reply`, `/api/config`
+- `app.py` parsing, state machine, API: `/api/start`, `/api/turn`, `/api/voice` (audio in), `/api/tts` (audio out), `/api/config`
 - `sarvam.py` Sarvam client: retries, keep-alive connection, memory + disk cache, background warm-up
 - `frontend/` everything the browser loads (HTML, CSS, JS). See `frontend/README.md` for the 3D scene, Genie Scroll and Clip Path Reveal
 - `.env.example` copy to `.env` and add your key. Never commit `.env`.
 
 ## Calendar, Messages and Invoices (v3)
 Open them from the left rail or the top tabs of the dashboard: `/calendar`, `/messages`, `/invoices`.
-- **Calendar** every unpaid due appears on the date the buyer promised to pay (and on the new promise date after a buyer reply). Add your own bills and reminders; the bell in the header shows what is due today or overdue and reminds you on the day (browser notification if you allow it, only while Dues Desk is open in a tab).
+- **Calendar** every unpaid due appears on the date you entered for it. Nothing the buyer says is stored, so no second date is added. Add your own bills and reminders; the bell in the header shows what is due today or overdue and reminds you on the day (browser notification if you allow it, only while Dues Desk is open in a tab).
 - **Messages** one chat per buyer plus a "Dues Desk" notifications chat. Text, emoji and files up to 1.5 MB. Chats are stored inside Dues Desk; they reach the buyer's phone through WhatsApp once it is connected (see WhatsApp below).
 - **Invoices** one invoice per due. *Mark as paid* moves it out of the dashboard totals and stamps it PAID (Undo is offered); *Remind* posts a reminder in that buyer's chat; *Download* opens a clean receipt in the print dialog, choose "Save as PDF". Invoice totals are tax-inclusive (`TAX_RATE` in `dashboard_extras.py`).
 - Code: `dashboard_extras.py` (API) and `frontend/dashboard/` (`calendar|messages|invoices.html`, `js/`, `css/features.css`). Like the dues, all of it lives in memory and resets when the server restarts.

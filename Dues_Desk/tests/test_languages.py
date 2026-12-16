@@ -28,10 +28,13 @@ def test_assistant_speaks_and_runs_the_whole_flow_in_the_language(client, lang):
     v = turn(client, sid, lang, 'Tomorrow')
     assert v['step'] == 'confirm' and re.search(SCRIPT[lang], v['say'][0]) and '40,000' in v['say'][0]
     assert turn(client, sid, lang, 'yes')['step'] == 'ask_rem'
+    assert turn(client, sid, lang, 'yes')['step'] == 'ask_phone'        # no number saved for this buyer yet
+    assert turn(client, sid, lang, '98765 43210')['step'] == 'ask_send_now'
     assert turn(client, sid, lang, 'yes')['step'] == 'ask_tone'
     v = turn(client, sid, lang, 'firm')
     assert v['step'] == 'ask_send' and re.search(SCRIPT[lang], v['reminder']['text'])
-    assert turn(client, sid, lang, 'yes')['step'] == 'done'
+    v = turn(client, sid, lang, 'yes')
+    assert v['step'] == 'done' and v['send']['tone'] == 'firm'
 
 
 @pytest.mark.parametrize('lang', ['te', 'ta', 'kn'])

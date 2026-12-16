@@ -403,8 +403,7 @@ S = {
            'giveup': 'ठीक है। माइक दबाकर बोलिए, मैं यहीं से आगे बढ़ूँगा।', 'again': 'ठीक है, पूरी बात दोबारा बोलिए।', 'nudge': 'बोलिए, मैं सुन रहा हूँ।',
            'unclear': 'आवाज़ साफ़ नहीं आई, दोबारा बोलिए।', 'quiet': 'कुछ सुनाई नहीं दिया। माइक फिर दबाइए।', 'askAmount': 'कितनी रकम बाकी है?', 'askBuyer': 'किसकी dues है?', 'askReason': 'यह किस सामान या काम के लिए है?',
            'askDate': 'कब तक देने का वादा है?', 'askDateAmb': 'आज या अगले हफ़्ते?', 'saved': 'सेव हो गया।', 'askRem': 'Reminder भेजूँ?', 'askTone': 'कौन सा tone? gentle, firm या final?',
-           'askSend': 'ऐसे भेज दूँ?', 'sent': 'भेज दिया।', 'reply': 'सोमवार को pay कर दूँगा।',
-           'ack': lambda b, d: f'{b} ने {d} बोला। उस दिन शाम को याद दिलाऊँगा।',
+           'askSend': 'ऐसे भेज दूँ?', 'sent': 'भेज दिया।', 'askPhone': 'फ़ोन नंबर टाइप करके लिखिए।', 'hintPhone': 'जैसे: +91 98765 43210', 'badPhone': 'यह नंबर सही नहीं है। फ़ोन नंबर फिर से टाइप करके लिखिए।', 'askSendNow': 'अभी reminder भेजूँ?', 'phoneSaved': 'फ़ोन नंबर सेव हो गया।',
            'confirm': lambda d, l: f"{d['buyer']}, {inr(d['amount'])} रुपये, {(d['reason'] + ', ') if d['reason'] else ''}{fmt_date(d['date'], l)}. Save करूँ?"},
     'en': {'yes': 'Yes', 'no': 'No', 'greet': 'Hello. Do you want to add a new due, or see your dues?', 'addHelp': 'Go ahead: who, how much, and by when?', 'hintAdd': 'Like: “Ramesh Traders owes me 40000 for cloth, promised 20 December.”', 'hintAmount': 'Like: 40000 or forty thousand', 'hintBuyer': 'Like: Ramesh Traders',
            'hintReason': 'Like: cloth, packaging, parts', 'hintDate': 'Like: 20 December, Friday, tomorrow, in 7 days',
@@ -412,8 +411,7 @@ S = {
            'giveup': 'Okay. Tap the mic and speak, I will carry on from here.', 'again': 'Okay, please say the whole thing again.', 'nudge': 'Go ahead, I am listening.',
            'unclear': 'I could not hear that clearly. Please say it again.', 'quiet': 'I did not hear anything. Tap the mic to try again.', 'askAmount': 'How much is pending?',
            'askBuyer': 'Who owes you?', 'askReason': 'What is this for?', 'askDate': 'By when did they promise to pay?', 'askDateAmb': 'Today, or next week?', 'saved': 'Saved.', 'askRem': 'Send a reminder?',
-           'askTone': 'Which tone? Gentle, firm or final?', 'askSend': 'Send it like this?', 'sent': 'Sent.', 'reply': 'I will pay on Monday.',
-           'ack': lambda b, d: f'{b} said {d}. I will remind you that evening.',
+           'askTone': 'Which tone? Gentle, firm or final?', 'askSend': 'Send it like this?', 'sent': 'Sent.', 'askPhone': 'Type or enter the phone number.', 'hintPhone': 'Like: +91 98765 43210', 'badPhone': 'That number is not valid. Please type or enter the phone number again.', 'askSendNow': 'Send the reminder now?', 'phoneSaved': 'Phone number saved.',
            'confirm': lambda d, l: f"{d['buyer']}, {inr(d['amount'])} rupees, {(d['reason'] + ', ') if d['reason'] else ''}{fmt_date(d['date'], l)}. Shall I save it?"},
 }
 
@@ -432,7 +430,7 @@ def reminder_text(lang, tone, d):
             'final': f'{b}, this is the final reminder for {amt}. Please pay today or tell us when you can.'}[tone]
 
 # ---------- conversation state machine ----------
-FREE = {'greet', 'ask_amount', 'ask_buyer', 'ask_reason', 'ask_date'}  # free-speech steps (no buttons to fall back on)
+FREE = {'greet', 'ask_amount', 'ask_buyer', 'ask_reason', 'ask_date', 'ask_phone'}  # free-speech steps (no buttons to fall back on); ask_phone is typed only
 
 def seed_dues():  # sample data so the dues list is never empty in the demo
     n = datetime.now()
@@ -542,11 +540,14 @@ def step_chips(s, lang):
         out.append(lang_south.T[lang]['start_over'] if lang in lang_south.SOUTH else 'शुरू से करें' if hi else 'Start over')
     return out
 
-HINT_KEY = {'ask_amount': 'hintAmount', 'ask_buyer': 'hintBuyer', 'ask_reason': 'hintReason', 'ask_date': 'hintDate'}
+HINT_KEY = {'ask_amount': 'hintAmount', 'ask_buyer': 'hintBuyer', 'ask_reason': 'hintReason', 'ask_date': 'hintDate', 'ask_phone': 'hintPhone'}
 
 def new_session(dues=None):
     return {'step': 'greet', 'due': {}, 'fails': 0, 'quiet': 0, 'retry': False, 'rem': None, 'last': None, 'seen': time.time(),
             'dues': dues if dues is not None else seed_dues()}
+
+def tx(lang, key):  # a line that Telugu / Tamil / Kannada does not have yet is said in English
+    return S[lang].get(key) or S['en'][key]
 
 def prompt(s, lang):
     L, d, st = S[lang], s['due'], s['step']
@@ -556,7 +557,8 @@ def prompt(s, lang):
         return L['askDateAmb'] if d.get('amb') else L['askDate']
     if st == 'greet':
         return L['again'] if s['retry'] else L['greet']
-    return L[{'ask_amount': 'askAmount', 'ask_buyer': 'askBuyer', 'ask_reason': 'askReason', 'ask_rem': 'askRem', 'ask_tone': 'askTone', 'ask_send': 'askSend'}[st]]
+    return tx(lang, {'ask_amount': 'askAmount', 'ask_buyer': 'askBuyer', 'ask_reason': 'askReason', 'ask_rem': 'askRem',
+                     'ask_phone': 'askPhone', 'ask_send_now': 'askSendNow', 'ask_tone': 'askTone', 'ask_send': 'askSend'}[st])
 
 def stats(s):  # numbers for the dashboard strip: always about ALL dues
     today = datetime.now().date()
@@ -566,7 +568,7 @@ def view(s, lang, say, **extra):
     d, L = s['due'], S[lang]
     today = datetime.now().date()
     yn = [{'label': L['yes'], 'value': 'yes'}, {'label': L['no'], 'value': 'no'}]
-    opts = {'confirm': yn, 'ask_rem': yn, 'ask_send': yn, 'ask_tone': [{'label': t, 'value': t} for t in ('gentle', 'firm', 'final')]}.get(s['step'], [])
+    opts = {'confirm': yn, 'ask_rem': yn, 'ask_send_now': yn, 'ask_send': yn, 'ask_tone': [{'label': t, 'value': t} for t in ('gentle', 'firm', 'final')]}.get(s['step'], [])
     draft = {k: d.get(k) for k in ('buyer', 'amount', 'reason')} | {'date': fmt_date(d['date'], lang) if d.get('date') else None} if any(d.get(k) for k in ('buyer', 'amount', 'reason', 'date')) else None
     rows = sorted((x for x in s['dues'] if s.get('only') in (None, x['buyer'])), key=lambda x: x['date'])  # oldest promise first = overdue ones on top
     dues = [{'buyer': x['buyer'], 'amount': x['amount'], 'reason': x.get('reason'), 'date': fmt_date(x['date'], lang),
@@ -598,8 +600,19 @@ def miss(s, lang, understood_nothing=False):
     key = HELP_KEY.get(s['step']) if understood_nothing else None
     return view(s, lang, [L[key] if key else L['unclear']])
 
+# ---------- the buyer's phone number: the same record the Contacts page reads and writes ----------
+def buyer_phone(s, buyer):
+    people = dashboard_extras._ws(s).get('people') or {}
+    return (people.get(dashboard_extras._thread_id(buyer)) or {}).get('phone') or ''
+
+def save_buyer_phone(s, buyer, phone):
+    people = dashboard_extras._ws(s).setdefault('people', {})
+    rec = people.setdefault(dashboard_extras._thread_id(buyer), {'name': buyer, 'type': 'person', 'phone': '', 'upi': '', 'fav': False, 'manual': False})
+    rec['phone'] = phone
+
 # ---------- conversation engine (pure Python, no network, runs in microseconds) ----------
-RESUME = {'ask_amount', 'ask_buyer', 'ask_reason', 'ask_date', 'confirm', 'ask_rem', 'ask_tone', 'ask_send'}
+RESUME = {'ask_amount', 'ask_buyer', 'ask_reason', 'ask_date', 'confirm', 'ask_rem', 'ask_phone', 'ask_send_now', 'ask_tone', 'ask_send'}
+REMIND_STEPS = {'ask_rem', 'ask_phone', 'ask_send_now', 'ask_tone', 'ask_send'}  # steps that act on the due saved in this session (s['last'])
 
 def start(sid, lang):
     sid = dbmw.session_key(sid)  # a logged-in user always uses their own session
@@ -670,44 +683,57 @@ def turn(j):
         if a == 'no':
             s.update(step='greet', retry=True, due={}, fails=0)
             return view(s, lang, [prompt(s, lang)])
-        # save exactly what the owner said in "New entry" (the promised date is never changed afterwards)
+        # save exactly what the owner said in "New entry": the date is stored, nothing the buyer says is kept
         due = {'buyer': d['buyer'], 'amount': d['amount'], 'reason': d.get('reason'), 'date': d['date'], 'new_promise': None, 'replied': False, 'created': datetime.now()}
         s['dues'].insert(0, due)
-        s['last'] = due  # the simulated buyer reply is attached to THIS due only
+        dashboard_extras._prepare(s)       # gives the due its id and invoice number (the reminder and the calendar use them)
+        s['last'] = due                    # the reminder questions below are about this due only
         s.update(step='ask_rem', fails=0)
         return view(s, lang, [L['saved'], prompt(s, lang)])
-    elif st == 'ask_rem':
+    elif st in REMIND_STEPS and not s.get('last'):  # nothing saved in this session any more (server restarted): start over
+        s.update(step='greet', retry=True, due={}, fails=0)
+        return view(s, lang, [prompt(s, lang)])
+    elif st == 'ask_rem':  # "Do you want to send a reminder?"  Only a yes starts the reminder steps
+        a = parse_yes_no(text)
+        if not a: return miss(s, lang)
+        if a == 'no':
+            s.update(step='done', fails=0)
+            return view(s, lang, [], done=True)
+        # contact check: a saved number goes straight to the tone, otherwise the owner types the number first
+        s.update(step='ask_tone' if buyer_phone(s, s['last']['buyer']) else 'ask_phone', fails=0)
+        return view(s, lang, [prompt(s, lang)])
+    elif st == 'ask_phone':  # typed only (the microphone is off here): digits with a country code, checked before saving
+        if not re.fullmatch(r'\+?[\d\s()-]{7,20}', text):
+            return view(s, lang, [tx(lang, 'badPhone'), prompt(s, lang)])
+        num = whatsapp.normalize(text)     # '98765 43210' -> '+91 98765 43210'; None = not a real number
+        if not num:
+            return view(s, lang, [tx(lang, 'badPhone'), prompt(s, lang)])
+        save_buyer_phone(s, s['last']['buyer'], num)
+        s.update(step='ask_send_now', fails=0)
+        return view(s, lang, [tx(lang, 'phoneSaved'), prompt(s, lang)])
+    elif st == 'ask_send_now':  # "Send the reminder now?"
         a = parse_yes_no(text)
         if not a: return miss(s, lang)
         s.update(step='ask_tone' if a == 'yes' else 'done', fails=0)
         return view(s, lang, [prompt(s, lang)] if a == 'yes' else [], done=a == 'no')
-    elif st == 'ask_tone':
+    elif st == 'ask_tone':  # gentle / firm / final is chosen last, just before the final yes
         tone = parse_tone(text)
         if not tone: return miss(s, lang)
-        s['rem'] = {'tone': tone, 'text': reminder_text(lang, tone, d), 'sentAt': None, 'amount': d['amount']}
+        s['rem'] = {'tone': tone, 'text': reminder_text(lang, tone, s['last']), 'sentAt': None, 'amount': s['last']['amount']}
         s.update(step='ask_send', fails=0)
         return view(s, lang, [prompt(s, lang)])
-    elif st == 'ask_send':
+    elif st == 'ask_send':  # "Send it like this?" -- the only place a reminder is sent
         a = parse_yes_no(text)
         if not a: return miss(s, lang)
-        if a == 'yes': s['rem']['sentAt'] = datetime.now().strftime('%H:%M')  # sending is simulated
-        s['step'] = 'done'
-        return view(s, lang, [L['sent']] if a == 'yes' else [], done=True)
+        s.update(step='done', fails=0)
+        if a == 'no':
+            return view(s, lang, [], done=True)
+        # yes: the browser asks /api/invoices/remind to send it (WhatsApp when connected, otherwise the buyer's chat)
+        return view(s, lang, [], done=True, send={'id': s['last']['id'], 'tone': s['rem']['tone']})
     return advance(s, lang)
 
-def reply(j):  # simulated buyer voice reply -> stored as the buyer's NEW promise; the date the owner entered stays untouched
-    lang, L = j['lang'], S[j['lang']]
-    s = SESSIONS.get(dbmw.session_key(j['sid']))
-    d = s.get('last') if s else None
-    if not d:  # no entry was just saved in this session: never stamp some other due by accident
-        return dict(say=[])
-    promise = parse_date(L.get('replyEn') or L['reply'], next_if_ambiguous=True)  # te / ta / kn keep an English copy for the parser
-    d['new_promise'], d['replied'] = promise, True  # d['date'] is NOT changed, so overdue status stays correct
-    return view(s, lang, [L['reply'], L['ack'](d['buyer'], fmt_date(promise, lang))], who=['buyer', 'app'])
-
 # ---------- Sarvam plumbing ----------
-for _lang in S:  # the ONLY audio saved to disk (.cache/tts): the simulated buyer's reply. Everything else is made on demand and kept in memory only.
-    sarvam.keep(S[_lang]['reply'], _lang)
+# Nothing the buyer says is kept: no audio of a simulated buyer reply is written to disk.
 
 def finish(v, lang):
     """Remember what we are about to say (so /api/tts may speak it) and start synthesising it right now."""
@@ -771,11 +797,6 @@ async def api_turn(j: dict):
     j['lang'] = lang_ok(j.get('lang'))
     j['text'] = await understand(j['lang'], j.get('text'))
     return finish(turn(j), j['lang'])
-
-@app.post('/api/reply')
-async def api_reply(j: dict):
-    j['lang'] = lang_ok(j.get('lang'))
-    return finish(reply(j), j['lang'])
 
 @app.post('/api/voice')
 async def api_voice(sid: str = Form(...), lang: str = Form('hi'), file: UploadFile = File(...)):
