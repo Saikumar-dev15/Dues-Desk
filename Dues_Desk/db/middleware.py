@@ -40,14 +40,14 @@ def install(app, sessions, new_session):
     @app.middleware('http')
     async def database_state(request, call_next):
         path = request.url.path
-        if path in PAGES and auth.MODE == 'required':
+        if path in PAGES and auth.gate_closed(request):  # the front door: no login (and no guest) -> the login page
             if not await auth.current_user(request):
                 return RedirectResponse('/login')
         if not path.startswith('/api/') or path.startswith(SKIP):
             return await call_next(request)
         user = await auth.current_user(request)
         if user is None:
-            if auth.MODE == 'required':
+            if auth.gate_closed(request):
                 return JSONResponse({'error': 'login_required'}, status_code=401)
             return await call_next(request)
 

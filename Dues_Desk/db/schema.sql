@@ -14,6 +14,7 @@ CREATE INDEX ix_audit_user_created ON audit_log (user_id, created_at);
 CREATE TABLE auth_otps (
 	id BIGSERIAL NOT NULL, 
 	phone VARCHAR(20) NOT NULL, 
+	purpose VARCHAR(12) NOT NULL, 
 	code_hash VARCHAR(64) NOT NULL, 
 	ip VARCHAR(64) NOT NULL, 
 	attempts INTEGER NOT NULL, 
@@ -27,7 +28,7 @@ CREATE INDEX ix_otp_phone_created ON auth_otps (phone, created_at);
 
 CREATE TABLE users (
 	id UUID NOT NULL, 
-	phone VARCHAR(20) NOT NULL, 
+	phone VARCHAR(20), 
 	name VARCHAR(120) NOT NULL, 
 	shop_name VARCHAR(160) NOT NULL, 
 	language VARCHAR(5) NOT NULL, 
@@ -35,9 +36,14 @@ CREATE TABLE users (
 	is_active BOOLEAN NOT NULL, 
 	created_at TIMESTAMP WITHOUT TIME ZONE NOT NULL, 
 	last_login_at TIMESTAMP WITHOUT TIME ZONE, 
+	username VARCHAR(40), 
+	password_hash VARCHAR(255), 
+	social_id VARCHAR(80), 
 	PRIMARY KEY (id), 
 	UNIQUE (phone)
 );
+CREATE UNIQUE INDEX ux_users_social ON users (social_id);
+CREATE UNIQUE INDEX ux_users_username ON users (username);
 
 CREATE TABLE auth_sessions (
 	id UUID NOT NULL, 

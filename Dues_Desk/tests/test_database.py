@@ -14,19 +14,22 @@ def test_phone_numbers_are_normalised():
 
 
 def test_otp_rules(client):
-    assert client.post('/api/auth/otp/request', json={'phone': '123'}).status_code == 400
-    r = client.post('/api/auth/otp/request', json={'phone': '9000000001'})
-    code = r.json()['devCode']
-    bad = client.post('/api/auth/otp/verify', json={'phone': '9000000001', 'code': '000000' if code != '000000' else '111111'})
+    assert client.post('/api/auth/otp/request', json={'phone': '123', 'purpose': 'signup'}).status_code == 400
+    code = client.post('/api/auth/otp/request', json={'phone': '9000000001', 'purpose': 'signup'}).json()['devCode']
+    form = {'name': 'Asha', 'shopName': 'Asha Stores', 'phone': '9000000001', 'username': 'asha_store', 'password': 'secret123', 'agree': True, 'language': 'kn'}
+    bad = client.post('/api/auth/signup', json={**form, 'code': '000000' if code != '000000' else '111111'})
     assert bad.status_code == 400 and bad.json()['error'] == 'wrong_code'
-    ok = client.post('/api/auth/otp/verify', json={'phone': '9000000001', 'code': code, 'language': 'kn'})
+    ok = client.post('/api/auth/signup', json={**form, 'code': code})
     assert ok.status_code == 200 and ok.json()['user']['language'] == 'kn' and ok.json()['new'] is True
     assert 'dd_auth' in ok.headers['set-cookie'] and 'HttpOnly' in ok.headers['set-cookie']
-    assert client.post('/api/auth/otp/verify', json={'phone': '9000000001', 'code': code}).status_code == 400  # a code works once
+    client.post('/api/auth/logout')
+    # a code works once: the same number cannot sign up again, and the used code cannot sign in
+    assert client.post('/api/auth/signup', json={**form, 'code': code}).json()['error'] == 'phone_taken'
+    assert client.post('/api/auth/otp/verify', json={'phone': '9000000001', 'code': code}).json()['error'] == 'code_expired'
 
 
 def test_otp_request_rate_limit(client):
-    codes = [client.post('/api/auth/otp/request', json={'phone': '9000000002'}).status_code for _ in range(4)]
+    codes = [client.post('/api/auth/otp/request', json={'phone': '9000000002', 'purpose': 'signup'}).status_code for _ in range(4)]
     assert codes == [200, 200, 200, 429]
 
 

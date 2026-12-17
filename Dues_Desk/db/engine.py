@@ -15,7 +15,7 @@ import logging
 import os
 import ssl as _ssl
 
-from sqlalchemy import text    #type: ignore 
+from sqlalchemy import inspect, text    #type: ignore 
 from sqlalchemy.engine import make_url     #type: ignore 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine      #type: ignore 
 
@@ -70,13 +70,37 @@ def session() -> AsyncSession:
     return _maker()
 
 
+# Columns added after the first release. create_all() makes missing TABLES only, so an existing database gets these by hand here.
+_ADD_COLUMNS = [
+    ('users', 'username', 'VARCHAR(40)'),
+    ('users', 'password_hash', 'VARCHAR(255)'),
+    ('users', 'social_id', 'VARCHAR(80)'),
+    ('auth_otps', 'purpose', "VARCHAR(12) NOT NULL DEFAULT 'login'"),
+]
+_INDEXES = ['CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users (username)',
+            'CREATE UNIQUE INDEX IF NOT EXISTS ux_users_social ON users (social_id)']
+
+
+def _upgrade(conn):
+    insp = inspect(conn)
+    tables = insp.get_table_names()
+    for table, col, ddl in _ADD_COLUMNS:
+        if table in tables and col not in {c['name'] for c in insp.get_columns(table)}:
+            conn.execute(text(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}'))
+    if conn.dialect.name == 'postgresql':  # phone may now be empty (Google / Facebook accounts)
+        conn.execute(text('ALTER TABLE users ALTER COLUMN phone DROP NOT NULL'))
+    for stmt in _INDEXES:
+        conn.execute(text(stmt))
+
+
 async def init_db():
-    """Create missing tables (safe to run on every start). Real schema changes: use Alembic, see README."""
+    """Create missing tables and columns (safe to run on every start). Bigger schema changes: use Alembic, see README."""
     from .models import Base
     async with get_engine().begin() as c:
         if c.dialect.name == 'postgresql':  # several workers start together: only one may create tables at a time
             await c.execute(text('select pg_advisory_xact_lock(727274)'))
         await c.run_sync(Base.metadata.create_all)
+        await c.run_sync(_upgrade)
 
 
 async def ping():

@@ -36,9 +36,11 @@ _n = [0]
 
 
 def login(client, language='hi'):
-    """Log a fresh random user in; returns the user dict."""
+    """Make a fresh random account (sign-up with a mobile code, as the real page does) and return its user dict."""
     _n[0] += 1
     phone = f'9{(os.getpid() * 1000 + _n[0]) % 10**9:09d}'
     ip = {'x-forwarded-for': f'10.{(os.getpid() + _n[0]) % 250}.{_n[0] // 250 % 250}.{_n[0] % 250}'}
-    code = client.post('/api/auth/otp/request', json={'phone': phone}, headers=ip).json()['devCode']
-    return client.post('/api/auth/otp/verify', json={'phone': phone, 'code': code, 'language': language}, headers=ip).json()['user']
+    code = client.post('/api/auth/otp/request', json={'phone': phone, 'purpose': 'signup'}, headers=ip).json()['devCode']
+    return client.post('/api/auth/signup', json={'name': 'Test Owner', 'shopName': 'Test Stores', 'phone': phone, 'code': code,
+                                                 'username': f'tester{_n[0]}x', 'password': 'secret123', 'agree': True,
+                                                 'language': language}, headers=ip).json()['user']

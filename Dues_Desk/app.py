@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from db import auth as dbauth, engine as dbengine, middleware as dbmw, store as dbstore
+from db import auth as dbauth, engine as dbengine, middleware as dbmw, social as dbsocial, store as dbstore
 from dotenv import load_dotenv        #type: ignore 
 from contextvars import ContextVar
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile          #type: ignore 
@@ -767,7 +767,8 @@ async def lifespan(_):
     await dbengine.close()
 
 app = FastAPI(title='Dues Desk', lifespan=lifespan)
-app.include_router(dbauth.router)  # /api/auth/otp/request, /otp/verify, /me, /logout
+dbauth.install(app)  # /api/auth/: sign-up, sign-in, mobile codes, forgot password, guest, /me, /logout
+app.include_router(dbsocial.router)  # /api/auth/social/google|facebook: Google and Facebook sign-in (only once their keys are set)
 dbmw.install(app, SESSIONS, new_session)  # logged-in users: load their data before each /api call, save after
 
 @app.get('/api/config')

@@ -24,7 +24,7 @@ def _now():
 class User(Base):
     __tablename__ = 'users'
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    phone: Mapped[str] = mapped_column(String(20), unique=True)  # E.164, e.g. +919876543210
+    phone: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True)  # E.164, e.g. +919876543210; empty for Google/Facebook-only accounts
     name: Mapped[str] = mapped_column(String(120), default='')
     shop_name: Mapped[str] = mapped_column(String(160), default='')
     language: Mapped[str] = mapped_column(String(5), default='hi')  # en | hi | te | ta | kn
@@ -32,6 +32,10 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    username: Mapped[str | None] = mapped_column(String(40), nullable=True)  # lower-case, unique (see __table_args__)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # pbkdf2_sha256$rounds$salt$hash, never the password itself
+    social_id: Mapped[str | None] = mapped_column(String(80), nullable=True)  # google:<id> or facebook:<id>, unique
+    __table_args__ = (Index('ux_users_username', 'username', unique=True), Index('ux_users_social', 'social_id', unique=True))
 
 
 class AuthOtp(Base):
@@ -39,6 +43,7 @@ class AuthOtp(Base):
     __tablename__ = 'auth_otps'
     id: Mapped[int] = mapped_column(BigPk, primary_key=True, autoincrement=True)
     phone: Mapped[str] = mapped_column(String(20))
+    purpose: Mapped[str] = mapped_column(String(12), default='login')  # login | signup | reset
     code_hash: Mapped[str] = mapped_column(String(64))
     ip: Mapped[str] = mapped_column(String(64), default='')
     attempts: Mapped[int] = mapped_column(Integer, default=0)
