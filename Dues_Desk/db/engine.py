@@ -103,7 +103,7 @@ async def init_db():
     from .models import Base
     async with get_engine().begin() as c:
         if c.dialect.name == 'postgresql':  # several workers start together: only one may create tables at a time
-            await c.execute(text('select pg_advisory_xact_lock(727274)'))
+            await c.execute(text("SET LOCAL lock_timeout = '15s'"))
         await c.run_sync(Base.metadata.create_all)
         await c.run_sync(_upgrade)
 
