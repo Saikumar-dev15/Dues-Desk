@@ -76,6 +76,7 @@ _ADD_COLUMNS = [
     ('users', 'password_hash', 'VARCHAR(255)'),
     ('users', 'social_id', 'VARCHAR(80)'),
     ('auth_otps', 'purpose', "VARCHAR(12) NOT NULL DEFAULT 'login'"),
+    ('users', 'languages', "VARCHAR(40) NOT NULL DEFAULT ''"),
 ]
 _INDEXES = ['CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users (username)',
             'CREATE UNIQUE INDEX IF NOT EXISTS ux_users_social ON users (social_id)']
@@ -84,9 +85,13 @@ _INDEXES = ['CREATE UNIQUE INDEX IF NOT EXISTS ux_users_username ON users (usern
 def _upgrade(conn):
     insp = inspect(conn)
     tables = insp.get_table_names()
+    added = []
     for table, col, ddl in _ADD_COLUMNS:
         if table in tables and col not in {c['name'] for c in insp.get_columns(table)}:
             conn.execute(text(f'ALTER TABLE {table} ADD COLUMN {col} {ddl}'))
+            added.append((table, col))
+    if ('users', 'languages') in added:  # accounts that existed before the language picker keep all five languages
+        conn.execute(text("UPDATE users SET languages = 'hi,en,te,ta,kn' WHERE languages = ''"))
     if conn.dialect.name == 'postgresql':  # phone may now be empty (Google / Facebook accounts)
         conn.execute(text('ALTER TABLE users ALTER COLUMN phone DROP NOT NULL'))
     for stmt in _INDEXES:

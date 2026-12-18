@@ -16,7 +16,7 @@ def test_phone_numbers_are_normalised():
 def test_otp_rules(client):
     assert client.post('/api/auth/otp/request', json={'phone': '123', 'purpose': 'signup'}).status_code == 400
     code = client.post('/api/auth/otp/request', json={'phone': '9000000001', 'purpose': 'signup'}).json()['devCode']
-    form = {'name': 'Asha', 'shopName': 'Asha Stores', 'phone': '9000000001', 'username': 'asha_store', 'password': 'secret123', 'agree': True, 'language': 'kn'}
+    form = {'name': 'Asha', 'shopName': 'Asha Stores', 'phone': '9000000001', 'username': 'asha_store', 'password': 'secret123', 'agree': True, 'languages': ['kn']}
     bad = client.post('/api/auth/signup', json={**form, 'code': '000000' if code != '000000' else '111111'})
     assert bad.status_code == 400 and bad.json()['error'] == 'wrong_code'
     ok = client.post('/api/auth/signup', json={**form, 'code': code})

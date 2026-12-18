@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" translate="no">
+<head>
+  <meta charset="utf-8">
+  <meta name="google" content="notranslate">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>duesdesk · Choose your languages</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Kannada:wght@400;600;700&display=swap">
+  <style>
+    :root { --blue: #2563EB; --blue-d: #1D4ED8; --blue-soft: #EEF5FF; --ink: #0F172A; --mut: #64748B; --line: #E2E8F0; --field-line: #D5E0EE; --red: #DC2626; }
+    * { box-sizing: border-box; }
+    body.pk { margin: 0; min-height: 100vh; min-height: 100dvh; font-family: Inter, "Noto Sans Devanagari", system-ui, sans-serif; color: var(--ink); background: linear-gradient(180deg, #E7F0FF 0%, #F6F9FF 34%, #FFFFFF 70%); -webkit-font-smoothing: antialiased; }
+    [hidden] { display: none !important; }
+    .pk-wrap { min-height: 100vh; min-height: 100dvh; display: flex; padding: max(18px, env(safe-area-inset-top)) 18px max(28px, env(safe-area-inset-bottom)); }
+    .pk-card { width: 100%; max-width: 440px; margin: auto; background: #fff; border-radius: 22px; padding: 26px 22px 22px; box-shadow: 0 1px 2px rgba(15,23,42,.05), 0 20px 40px -24px rgba(37,99,235,.35); }
+    .pk-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -.03em; margin-bottom: 18px; }
+    .pk-logo { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--blue); color: #fff; font-weight: 800; }
+    .pk h1 { font-size: 24px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; margin: 0 0 8px; }
+    .pk-sub { color: var(--mut); font-size: 14px; line-height: 1.5; margin: 0 0 18px; }
+    .pk-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+    @media (min-width: 560px) { .pk-grid { grid-template-columns: 1fr 1fr; } }
+    .pk-opt { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 14px 14px 12px; min-height: 80px; border: 1px solid var(--field-line); border-radius: 12px; background: #fff; text-align: left; color: var(--ink); cursor: pointer; }
+    .pk-opt:disabled { opacity: .45; cursor: default; }
+    .pk-opt.on { border-color: var(--blue); background: var(--blue-soft); box-shadow: 0 0 0 2px rgba(37,99,235,.12); }
+    .pk-name { font-size: 20px; font-weight: 700; line-height: 1.2; }
+    .pk-en { font-size: 12.5px; color: var(--mut); }
+    .pk-badge { position: absolute; top: 10px; right: 10px; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--blue); color: #fff; }
+    .pk-badge:empty { display: none; }
+    .pk-count { color: var(--mut); font-size: 13.5px; margin: 14px 2px 0; min-height: 20px; }
+    .pk-go { width: 100%; height: 48px; margin-top: 12px; border: 0; border-radius: 10px; background: linear-gradient(180deg, #3B82F6 0%, var(--blue-d) 100%); color: #fff; font-weight: 600; font-size: 15px; box-shadow: 0 10px 20px -12px rgba(37,99,235,.75); }
+    .pk-go:disabled { opacity: .5; }
+    .pk-back { display: block; text-align: center; margin-top: 14px; color: var(--blue); font-weight: 600; font-size: 14px; }
+    .pk-err { min-height: 20px; margin-top: 10px; color: var(--red); font-size: 13.5px; }
+  </style>
+</head>
+<body class="pk">
+<main class="pk-wrap">
+  <div class="pk-card">
+    <div class="pk-brand"><span class="pk-logo" aria-hidden="true">D</span>duesdesk</div>
+    <h1 data-i18n="pk_title"></h1>
+    <p class="pk-sub" data-i18n="pk_sub"></p>
+    <div class="pk-grid" id="grid" role="group" aria-label="Languages"></div>
+    <p class="pk-count" id="count" aria-live="polite"></p>
+    <button class="pk-go" id="go" type="button" disabled data-i18n="pk_go"></button>
+    <div class="pk-err" id="err" role="alert"></div>
+    <a class="pk-back" id="back" href="/" hidden data-i18n="pk_back"></a>
+  </div>
+</main>
+<script src="/static/dashboard/js/i18n.js"></script>
+<script src="/static/dashboard/js/i18n-pick.js"></script>
+<script src="/static/dashboard/js/choose-language.js"></script>
+</body>
+</html>

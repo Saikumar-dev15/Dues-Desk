@@ -123,9 +123,22 @@
   // other files (i18n-features.js, i18n-te.js ...) add their own words: I18N.add({ en: {...}, hi: {...}, te: {...} })
   function add(more) { for (const l of Object.keys(more)) if (CODES.includes(l)) Object.assign(DICT[l], more[l] || {}); }
   // the language buttons (same markup everywhere): <button id="hi">हिन्दी</button> ...
-  const switcher = () => LANGS.map((l) => `<button id="${l.code}" type="button" lang="${l.code}" title="${l.name}" aria-label="${l.name}">${l.code === 'en' || l.code === 'hi' ? l.name : l.tag}</button>`).join('');
+  // The languages this person picked after sign-up (saved as dd_langs at sign-in). Nothing saved = all five.
+  function allowed() {
+    try {
+      const a = JSON.parse(localStorage.getItem('dd_langs') || 'null');
+      if (Array.isArray(a) && a.length) return a.filter((c) => CODES.includes(c));
+    } catch (e) { /* private mode: all languages */ }
+    return CODES;
+  }
+  // The switcher offers only those languages, and shows nothing when there is only one (nothing to switch to).
+  const switcher = () => {
+    const a = allowed();
+    if (a.length < 2) return '';
+    return LANGS.filter((l) => a.includes(l.code)).map((l) => `<button id="${l.code}" type="button" lang="${l.code}" title="${l.name}" aria-label="${l.name}">${l.code === 'en' || l.code === 'hi' ? l.name : l.tag}</button>`).join('');
+  };
   window.I18N = {
-    t, add, LANGS, codes: CODES, meta, switcher,
+    t, add, LANGS, codes: CODES, meta, switcher, allowed,
     get lang() { return lang; }, set lang(v) { setLang(v); },
     get locale() { return meta(lang).locale; },
     next() { return CODES[(CODES.indexOf(lang) + 1) % CODES.length]; },

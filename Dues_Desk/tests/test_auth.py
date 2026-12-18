@@ -75,3 +75,40 @@ def test_social_sign_in_is_off_until_its_keys_are_set(client, monkeypatch):
 def test_unknown_number_is_told_to_sign_up(client):
     r = client.post('/api/auth/otp/request', json={'phone': '9144444444', 'purpose': 'login'}, headers=_ip(4))
     assert r.status_code == 404 and r.json()['error'] == 'no_account'
+
+
+def test_pick_one_or_two_languages_and_switch_only_between_them(client):
+    from conftest import login
+    login(client)  # a new account has not picked languages yet
+    assert client.get('/api/auth/me').json()['user']['needsLanguage'] is True
+    assert client.post('/api/auth/languages', json={'languages': ['hi', 'ta', 'kn']}).json()['error'] == 'pick_one_or_two'
+    assert client.post('/api/auth/languages', json={'languages': []}).json()['error'] == 'pick_one_or_two'
+    assert client.post('/api/auth/languages', json={'languages': ['xx']}).json()['error'] == 'pick_one_or_two'
+    ok = client.post('/api/auth/languages', json={'languages': ['ta', 'hi']})
+    assert ok.status_code == 200 and ok.json()['user']['languages'] == ['ta', 'hi'] and ok.json()['user']['language'] == 'ta'
+    assert client.patch('/api/auth/me', json={'language': 'kn'}).json()['error'] == 'bad_language'   # not picked
+    assert client.patch('/api/auth/me', json={'language': 'hi'}).status_code == 200                  # picked: fine
+
+
+def test_signed_in_without_picks_goes_to_the_picker_first(client):
+    from conftest import login
+    login(client)
+    r = client.get('/', follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers['location'] == '/choose-language'
+    client.post('/api/auth/languages', json={'languages': ['en']})
+    assert client.get('/', follow_redirects=False).status_code == 200
+
+
+def test_languages_picked_during_sign_up_are_kept(client):
+    ip = _ip(9)
+    phone = '9155555555'
+    code = _code(client, phone, 'signup', ip)
+    bad = client.post('/api/auth/signup', json={'name': 'Lakshmi', 'shopName': 'Lakshmi Stores', 'phone': phone, 'code': code,
+                                                'username': 'lakshmi_s', 'password': 'goodpass1', 'agree': True,
+                                                'languages': ['ta', 'te', 'kn']}, headers=ip)
+    assert bad.status_code == 400 and bad.json()['error'] == 'pick_one_or_two'
+    ok = client.post('/api/auth/signup', json={'name': 'Lakshmi', 'shopName': 'Lakshmi Stores', 'phone': phone, 'code': code,
+                                               'username': 'lakshmi_s', 'password': 'goodpass1', 'agree': True,
+                                               'languages': ['ta', 'te']}, headers=ip)
+    assert ok.status_code == 200 and ok.json()['user']['languages'] == ['ta', 'te'] and ok.json()['user']['language'] == 'ta'
+    assert ok.json()['user']['needsLanguage'] is False

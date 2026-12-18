@@ -146,8 +146,14 @@ def client_ip(request: Request):
     return (request.client.host if request.client else '')[:64]
 
 
+def picked_languages(u: User):
+    return [c for c in (u.languages or '').split(',') if c]
+
+
 def user_json(u: User):
-    return {'id': str(u.id), 'phone': u.phone, 'username': u.username, 'name': u.name, 'shopName': u.shop_name, 'language': u.language}
+    picks = picked_languages(u)
+    return {'id': str(u.id), 'phone': u.phone, 'username': u.username, 'name': u.name, 'shopName': u.shop_name,
+            'language': u.language, 'languages': picks, 'needsLanguage': not picks}
 
 
 async def find_user(db, identifier):
@@ -341,7 +347,18 @@ async def signup(request: Request, j: dict):
     code = re.sub(r'\D', '', str(j.get('code') or ''))
     if len(code) != 6:
         raise Refuse('bad_code')
-    lang = j.get('language') if j.get('language') in LANGS else 'hi'
+    # the languages are picked while creating the account (1 or 2). Leaving them out sends the person to the picker later.
+    raw_picks = j.get('languages')
+    picks = []
+    if raw_picks is not None:
+        if not isinstance(raw_picks, list):
+            raise Refuse('pick_one_or_two')
+        for c in raw_picks:
+            if c in LANGS and c not in picks:
+                picks.append(c)
+        if not 1 <= len(picks) <= 2:
+            raise Refuse('pick_one_or_two')
+    lang = picks[0] if picks else 'en'
     now = datetime.utcnow()
     async with engine.session() as db:
         if (await db.execute(select(User.id).where(User.phone == phone))).first():
@@ -354,7 +371,7 @@ async def signup(request: Request, j: dict):
             raise _code_refusal(error, left)
         await db.commit()
         user = User(id=uuid.uuid4(), phone=phone, username=username, password_hash=await asyncio.to_thread(hash_password, password),
-                    name=name, shop_name=shop, language=lang, created_at=now)
+                    name=name, shop_name=shop, language=lang, languages=','.join(picks), created_at=now)
         db.add(user)
         await db.flush()
         tok = await open_session(request, db, user, now)
@@ -463,7 +480,8 @@ async def update_me(request: Request, j: dict):
         raise Refuse('login_required', 401)
     vals = {}
     if 'language' in j:
-        if j['language'] not in LANGS:
+        allowed = picked_languages(u) or list(LANGS)   # only the languages this person picked
+        if j['language'] not in allowed:
             raise Refuse('bad_language')
         vals['language'] = j['language']
     for k, col, n in (('name', 'name', 120), ('shopName', 'shop_name', 160)):
@@ -475,6 +493,28 @@ async def update_me(request: Request, j: dict):
             await db.commit()
         for k, v in vals.items():
             setattr(u, k, v)
+    return {'user': user_json(u)}
+
+
+@router.post('/languages')
+async def set_languages(request: Request, j: dict):
+    """The picker after sign-up: one or two languages. The first one becomes the main language."""
+    u = await current_user(request)
+    if not u:
+        raise Refuse('login_required', 401)
+    raw = j.get('languages')
+    if not isinstance(raw, list):
+        raise Refuse('pick_one_or_two')
+    picks = []
+    for c in raw:
+        if c in LANGS and c not in picks:
+            picks.append(c)
+    if not 1 <= len(picks) <= 2:
+        raise Refuse('pick_one_or_two')
+    async with engine.session() as db:
+        await db.execute(update(User).where(User.id == u.id).values(languages=','.join(picks), language=picks[0]))
+        await db.commit()
+    u.languages, u.language = ','.join(picks), picks[0]
     return {'user': user_json(u)}
 
 

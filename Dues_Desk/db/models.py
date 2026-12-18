@@ -35,6 +35,7 @@ class User(Base):
     username: Mapped[str | None] = mapped_column(String(40), nullable=True)  # lower-case, unique (see __table_args__)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)  # pbkdf2_sha256$rounds$salt$hash, never the password itself
     social_id: Mapped[str | None] = mapped_column(String(80), nullable=True)  # google:<id> or facebook:<id>, unique
+    languages: Mapped[str] = mapped_column(String(40), default='')  # the 1 or 2 languages picked after sign-up, e.g. "ta,hi" (first = main); empty = not picked yet
     __table_args__ = (Index('ux_users_username', 'username', unique=True), Index('ux_users_social', 'social_id', unique=True))
 
 

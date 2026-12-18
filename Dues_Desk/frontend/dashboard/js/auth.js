@@ -4,12 +4,27 @@
   'use strict';
   const LABEL = { en: 'Log in', hi: 'लॉग इन', te: 'లాగిన్', ta: 'உள்நுழை', kn: 'ಲಾಗಿನ್' };
   let me = null;
-  const store = { set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
+  const store = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } } };
 
   async function load() {
-    try { me = (await (await fetch('/api/auth/me')).json()).user; } catch { me = null; }
+    let info = {};
+    try { info = await (await fetch('/api/auth/me')).json(); } catch { info = {}; }
+    me = info.user || null;
     window.DDUser = me;
-    if (me) { loggedInWording(); } else { addLink(); }
+    if (me) {
+      // the dashboard offers only the languages this person picked; if the saved ones differ, redraw once with the right ones
+      const langs = me.languages || [];
+      if (langs.length) {
+        const same = JSON.stringify(langs) === store.get('dd_langs') && langs.includes(I18N.lang);
+        if (!same) {
+          store.set('dd_langs', JSON.stringify(langs));
+          if (!langs.includes(I18N.lang)) store.set('dd_lang', langs[0]);
+          location.reload();
+          return;
+        }
+      }
+      loggedInWording();
+    } else { addLink(); }
   }
   // two lines in Settings / Account say "there is no sign-in yet"; once someone is signed in they must say the opposite
   function loggedInWording() {

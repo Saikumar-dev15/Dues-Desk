@@ -21,6 +21,7 @@ CURRENT_KEY = ContextVar('dd_session_key', default=None)  # 'u:<user id>' while 
 _locks = weakref.WeakValueDictionary()
 SKIP = ('/api/auth/', '/api/config', '/api/tts')
 WA_SEND_PATHS = ('/api/messages/send', '/api/messages/file', '/api/invoices/remind')  # the calls that can send a WhatsApp message
+PICK_LANGUAGE = '/choose-language'
 PAGES = {'/', '/dashboard', '/calendar', '/messages', '/invoices', '/contacts', '/goals', '/settings', '/help', '/activity', '/manage', '/program', '/account', '/reports'}
 
 
@@ -40,9 +41,13 @@ def install(app, sessions, new_session):
     @app.middleware('http')
     async def database_state(request, call_next):
         path = request.url.path
-        if path in PAGES and auth.gate_closed(request):  # the front door: no login (and no guest) -> the login page
+        if (path in PAGES or path == PICK_LANGUAGE) and auth.gate_closed(request):  # the front door: no login (and no guest) -> the login page
             if not await auth.current_user(request):
                 return RedirectResponse('/login')
+        if path in PAGES:  # a signed-in person who has not picked languages yet sees the picker first
+            person = await auth.current_user(request)
+            if person is not None and not auth.picked_languages(person):
+                return RedirectResponse(PICK_LANGUAGE)
         if not path.startswith('/api/') or path.startswith(SKIP):
             return await call_next(request)
         user = await auth.current_user(request)

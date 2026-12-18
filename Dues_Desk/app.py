@@ -875,9 +875,13 @@ async def healthz():
         return JSONResponse({'ok': False}, status_code=503)
     return {'ok': True}
 
-@app.get('/login')  # phone + OTP sign-in
+@app.get('/login')  # sign in (password first, mobile code second) and sign up
 def login_page():
     return page(FRONTEND / 'dashboard' / 'login.html')
+
+@app.get('/choose-language')  # after sign-up: pick one or two languages for the dashboard
+def choose_language_page():
+    return page(FRONTEND / 'dashboard' / 'choose-language.html')
 
 @app.get('/')  # home = the dashboard (totals, who owes what, where buyers pay)
 def home():

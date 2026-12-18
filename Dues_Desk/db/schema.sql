@@ -39,6 +39,7 @@ CREATE TABLE users (
 	username VARCHAR(40), 
 	password_hash VARCHAR(255), 
 	social_id VARCHAR(80), 
+	languages VARCHAR(40) NOT NULL, 
 	PRIMARY KEY (id), 
 	UNIQUE (phone)
 );

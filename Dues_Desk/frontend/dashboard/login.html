@@ -1,191 +1,227 @@
 <!doctype html>
-<html lang="hi" translate="no">
+<html lang="en" translate="no">
 <head>
   <meta charset="utf-8">
   <meta name="google" content="notranslate">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Dues Desk · Sign in</title>
-  <script>try { var t = localStorage.getItem('dd_theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <title>duesdesk · Sign in</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/static/dashboard/css/dashboard.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/dashboard/css/login.css">
 </head>
-<body class="au">
-<div class="au-shell">
+<body>
+<div class="sg-shell">
 
-  <!-- Left (laptops and wide screens only): what the app does, shown with a picture of a real due list -->
-  <aside class="au-showcase" aria-label="Dues Desk">
-    <div class="au-brand"><span class="au-logo" aria-hidden="true">₹</span>Dues Desk</div>
-    <h2 class="au-show-title" data-i18n="au_show_title"></h2>
-    <p class="au-show-sub" data-i18n="au_show_sub"></p>
+  <!-- LEFT (laptops and wide screens): light blue panel with the product -->
+  <aside class="sg-left" aria-label="duesdesk">
+    <svg class="sg-rings" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <g fill="none" stroke="#BFD7FF" stroke-width="1.2">
+        <circle cx="610" cy="60" r="250"/>
+        <circle cx="610" cy="60" r="190"/>
+        <circle cx="610" cy="60" r="130"/>
+        <circle cx="40" cy="900" r="230"/>
+        <circle cx="40" cy="900" r="170"/>
+      </g>
+    </svg>
 
-    <div class="au-mock" aria-hidden="true">
-      <div class="mk-head"><span data-i18n="au_mock_total"></span><strong>₹45,500</strong></div>
-      <div class="mk-row"><span class="mk-av">R</span><div><b>Ramesh Textiles</b><small data-i18n="au_mock_late" data-n="4"></small></div><em class="mk-red">₹25,000</em></div>
-      <div class="mk-row"><span class="mk-av">V</span><div><b>Vignesh Packaging</b><small data-i18n="au_mock_due" data-n="2"></small></div><em>₹8,000</em></div>
-      <div class="mk-row"><span class="mk-av">K</span><div><b>Kumar Auto Parts</b><small data-i18n="au_mock_due" data-n="5"></small></div><em>₹12,500</em></div>
-      <div class="mk-bubble"><span class="mk-wa">✓✓</span><span data-i18n="au_mock_sent"></span></div>
+    <div class="sg-lbrand"><span class="sg-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><rect x="3" y="3" width="14" height="34" rx="3" fill="#2563EB"/><rect x="7" y="11" width="6" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="7" y="17" width="6" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="7" y="23" width="6" height="2.4" rx="1.2" fill="#FFFFFF"/><path d="M15 6h8a14 14 0 0 1 0 28h-8z" fill="#0F172A"/><path d="M19 12h4a8 8 0 0 1 0 16h-4z" fill="#FFFFFF"/></svg></span><span class="sg-wordmark">duesdesk</span></div>
+    <p class="sg-ltag" data-i18n="s_tag"></p>
+
+    <div class="sg-pgrid">
+      <div class="sg-pcard">
+        <div class="sg-ph">Ramesh Textiles</div>
+        <div class="sg-pv">₹25,000</div>
+        <span class="sg-tag late" data-i18n="s_mock_late" data-n="4"></span>
+      </div>
+      <div class="sg-pcard">
+        <div class="sg-ph" data-i18n="s_mock_sent"></div>
+        <div class="sg-pv sg-tick">✓✓</div>
+        <span class="sg-tag" data-i18n="s_mock_wa"></span>
+      </div>
+      <div class="sg-pcard">
+        <div class="sg-ph" data-i18n="s_mock_paid"></div>
+        <div class="sg-pv">₹8,000</div>
+        <span class="sg-tag ok">Vignesh Packaging</span>
+      </div>
+      <div class="sg-pcard">
+        <div class="sg-ph" data-i18n="s_mock_week"></div>
+        <div class="sg-days"><span>22</span><span>24</span><span class="on">26</span></div>
+        <span class="sg-tag" data-i18n="s_mock_cal"></span>
+      </div>
     </div>
-
-    <ul class="au-feats">
-      <li data-i18n="au_feat1"></li>
-      <li data-i18n="au_feat2"></li>
-      <li data-i18n="au_feat3"></li>
-    </ul>
   </aside>
 
-  <main class="au-main">
-    <div class="au-card">
-      <div class="au-top">
-        <div class="au-brand au-brand-s"><span class="au-logo" aria-hidden="true">₹</span>Dues Desk</div>
-        <div class="lang" role="group" aria-label="Language"><button id="hi" lang="hi" title="हिन्दी">हिन्दी</button><button id="en" lang="en" title="English">English</button><button id="te" lang="te" title="తెలుగు">తె</button><button id="ta" lang="ta" title="தமிழ்">த</button><button id="kn" lang="kn" title="ಕನ್ನಡ">ಕ</button></div>
+  <main class="sg-main">
+    <div class="sg-card">
+      <!-- MOBILE header (pic 3): logo and tagline above the card -->
+      <div class="sg-mbrand">
+        <div class="sg-lbrand sg-lbrand-m"><span class="sg-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><rect x="3" y="3" width="14" height="34" rx="3" fill="#2563EB"/><rect x="7" y="11" width="6" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="7" y="17" width="6" height="2.4" rx="1.2" fill="#FFFFFF"/><rect x="7" y="23" width="6" height="2.4" rx="1.2" fill="#FFFFFF"/><path d="M15 6h8a14 14 0 0 1 0 28h-8z" fill="#0F172A"/><path d="M19 12h4a8 8 0 0 1 0 16h-4z" fill="#FFFFFF"/></svg></span><span class="sg-wordmark">duesdesk</span></div>
+        <p class="sg-mtag" data-i18n="s_tag"></p>
       </div>
 
-      <div class="au-seg" role="tablist" aria-label="Account">
-        <button type="button" id="segIn" role="tab" aria-selected="true" class="on" data-i18n="au_tab_in"></button>
-        <button type="button" id="segUp" role="tab" aria-selected="false" data-i18n="au_tab_up"></button>
-      </div>
-
-      <!-- ============ SIGN IN ============ -->
+      <!-- ============ SIGN IN (password) ============ -->
       <section id="viewIn" aria-labelledby="inTitle">
-        <h1 id="inTitle" data-i18n="au_in_title"></h1>
-        <p class="au-sub" data-i18n="au_in_sub"></p>
+        <h1 id="inTitle" data-i18n="s_welcome"></h1>
+        <p class="sg-sub" data-i18n="s_sign_sub"></p>
 
-        <button type="button" class="au-saved" id="saved" hidden>
-          <span class="au-av" id="savedAv" aria-hidden="true"></span>
-          <span class="au-saved-txt"><small data-i18n="au_saved_label"></small><b id="savedName"></b><span id="savedId"></span></span>
-          <span class="au-saved-go" aria-hidden="true">›</span>
+        <div class="sg-social">
+          <a class="sg-btn" href="/api/auth/social/google/start"><span class="sg-g" aria-hidden="true">G</span><span data-i18n="s_google"></span></a>
+          <a class="sg-btn" href="/api/auth/social/facebook/start"><span class="sg-f" aria-hidden="true">f</span><span data-i18n="s_facebook"></span></a>
+        </div>
+        <div class="sg-or"><span data-i18n="s_or"></span></div>
+
+        <button type="button" class="sg-saved" id="saved" hidden>
+          <span class="sg-av" id="savedAv" aria-hidden="true"></span>
+          <span class="sg-saved-txt"><small data-i18n="au_saved_label"></small><b id="savedName"></b><span id="savedId"></span></span>
         </button>
-        <button type="button" class="au-link" id="notYou" hidden data-i18n="au_not_you"></button>
+        <button type="button" class="sg-link" id="notYou" hidden data-i18n="au_not_you"></button>
 
-        <div class="au-tabs" role="tablist">
-          <button type="button" id="tabOtp" role="tab" aria-selected="true" class="on" data-i18n="au_m_otp"></button>
-          <button type="button" id="tabPass" role="tab" aria-selected="false" data-i18n="au_m_pass"></button>
-        </div>
+        <form id="formPass" class="sg-form" autocomplete="on" novalidate>
+          <label class="sg-label" for="ident" data-i18n="s_ident"></label>
+          <div class="sg-field">
+            <span class="sg-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
+            <input id="ident" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" data-i18n-ph="s_ident_ph">
+          </div>
 
-        <!-- mobile number + code (the main way in) -->
-        <form id="formOtp" class="au-form" novalidate>
-          <label class="au-label" for="phone" data-i18n="login_phone"></label>
-          <div class="au-field"><span class="au-cc">+91</span><input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210"></div>
-          <p class="au-hint" data-i18n="au_otp_hint"></p>
-          <button class="au-btn" type="submit" data-i18n="au_send_otp"></button>
-        </form>
-        <div class="au-code" id="in-code" hidden>
-          <p class="au-sent" id="in-sent"></p>
-          <label class="au-label" for="in-input" data-i18n="login_code"></label>
-          <input id="in-input" class="au-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······">
-          <button class="au-btn" id="in-verify" type="button" data-i18n="login_verify"></button>
-          <div class="au-links"><button type="button" class="au-link" id="in-change" data-i18n="login_change"></button><button type="button" class="au-link" id="in-resend"></button></div>
-        </div>
+          <label class="sg-label" for="pw" data-i18n="s_password"></label>
+          <div class="sg-field">
+            <span class="sg-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+            <input id="pw" name="password" type="password" autocomplete="current-password">
+            <button type="button" class="sg-eye" data-eye="pw" aria-label="Show or hide password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+          <div class="sg-row sg-row-end"><button type="button" class="sg-link" id="forgotLink" data-i18n="s_forgot"></button></div>
 
-        <!-- username or mobile + password -->
-        <form id="formPass" class="au-form" hidden autocomplete="on">
-          <label class="au-label" for="ident" data-i18n="au_ident"></label>
-          <div class="au-field"><span class="au-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><input id="ident" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
-          <div class="au-labrow"><label class="au-label" for="pw" data-i18n="au_password"></label><button type="button" class="au-link" id="forgotLink" data-i18n="au_forgot"></button></div>
-          <div class="au-field"><span class="au-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><input id="pw" name="password" type="password" autocomplete="current-password"><button type="button" class="au-eye" data-eye="pw" aria-label="Show or hide password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <button class="au-btn" type="submit" data-i18n="au_signin"></button>
+          <button class="sg-primary" type="submit" data-i18n="s_signin"></button>
         </form>
 
-        <div class="au-offer" id="in-offer" hidden>
+        <div class="sg-offer" id="in-offer" hidden>
           <p data-i18n="au_offer_txt"></p>
-          <button type="button" class="au-btn au-btn-ghost" id="offerBtn" data-i18n="au_offer_btn"></button>
+          <button type="button" class="sg-secondary" id="offerBtn" data-i18n="au_offer_btn"></button>
         </div>
-        <div class="au-err" id="in-err" role="alert"></div>
+        <div class="sg-err" id="in-err" role="alert"></div>
 
-        <div class="au-or"><span data-i18n="au_or"></span></div>
-        <div class="au-socials">
-          <a class="au-soc" href="/api/auth/social/google/start"><span class="au-g" aria-hidden="true">G</span><span data-i18n="au_google"></span></a>
-          <a class="au-soc" href="/api/auth/social/facebook/start"><span class="au-f" aria-hidden="true">f</span><span data-i18n="au_facebook"></span></a>
+        <button type="button" class="sg-link sg-center" id="useCode" data-i18n="s_use_code"></button>
+        <p class="sg-foot"><span data-i18n="s_no_acc"></span> <button type="button" class="sg-link strong" id="toUp" data-i18n="s_create"></button></p>
+        <button type="button" class="sg-guest" id="guest" hidden data-i18n="s_guest"></button>
+      </section>
+
+      <!-- ============ SIGN IN (mobile code, second way) ============ -->
+      <section id="viewOt" aria-labelledby="otTitle" hidden>
+        <button type="button" class="sg-back" id="otBack" data-i18n="s_back"></button>
+        <h1 id="otTitle" data-i18n="s_otp_title"></h1>
+        <p class="sg-sub" data-i18n="s_otp_sub"></p>
+
+        <form id="formOtp" class="sg-form" novalidate>
+          <label class="sg-label" for="phone" data-i18n="login_phone"></label>
+          <div class="sg-field"><span class="sg-cc">+91</span><input id="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210"></div>
+          <button class="sg-primary" type="submit" data-i18n="au_send_otp"></button>
+        </form>
+
+        <div class="sg-code" id="ot-code" hidden>
+          <p class="sg-sent" id="ot-sent"></p>
+          <label class="sg-label" for="ot-input" data-i18n="login_code"></label>
+          <div class="sg-field"><input id="ot-input" class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+          <button class="sg-primary" id="ot-verify" type="button" data-i18n="login_verify"></button>
+          <div class="sg-row"><button type="button" class="sg-link" id="ot-change" data-i18n="login_change"></button><button type="button" class="sg-link" id="ot-resend"></button></div>
         </div>
-        <p class="au-switch"><span data-i18n="au_no_acc"></span> <button type="button" class="au-link strong" id="toUp" data-i18n="au_signup_link"></button></p>
-        <button type="button" class="au-guest" id="guest" hidden data-i18n="au_guest"></button>
-        <p class="au-note" data-i18n="login_privacy"></p>
+        <div class="sg-err" id="ot-err" role="alert"></div>
       </section>
 
       <!-- ============ FORGOT PASSWORD ============ -->
       <section id="viewFg" aria-labelledby="fgTitle" hidden>
-        <button type="button" class="au-back" id="fgBack" data-i18n="au_back"></button>
-        <h1 id="fgTitle" data-i18n="au_fg_title"></h1>
-        <p class="au-sub" data-i18n="au_fg_sub"></p>
+        <button type="button" class="sg-back" id="fgBack" data-i18n="s_back"></button>
+        <h1 id="fgTitle" data-i18n="s_fg_title"></h1>
+        <p class="sg-sub" data-i18n="s_fg_sub"></p>
 
         <div id="fg-ident">
-          <form id="formFg" class="au-form" novalidate>
-            <label class="au-label" for="fgIdent" data-i18n="au_ident"></label>
-            <div class="au-field"><input id="fgIdent" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
-            <button class="au-btn" type="submit" data-i18n="au_send_otp"></button>
+          <form id="formFg" class="sg-form" novalidate>
+            <label class="sg-label" for="fgIdent" data-i18n="s_ident"></label>
+            <div class="sg-field"><input id="fgIdent" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" data-i18n-ph="s_ident_ph"></div>
+            <button class="sg-primary" type="submit" data-i18n="au_send_otp"></button>
           </form>
         </div>
 
-        <div class="au-code" id="fg-code" hidden>
-          <p class="au-sent" id="fg-sent"></p>
-          <label class="au-label" for="fg-input" data-i18n="login_code"></label>
-          <input id="fg-input" class="au-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······">
-          <button class="au-btn" id="fg-verify" type="button" data-i18n="login_verify"></button>
-          <div class="au-links"><button type="button" class="au-link" id="fg-change" data-i18n="login_change"></button><button type="button" class="au-link" id="fg-resend"></button></div>
+        <div class="sg-code" id="fg-code" hidden>
+          <p class="sg-sent" id="fg-sent"></p>
+          <label class="sg-label" for="fg-input" data-i18n="login_code"></label>
+          <div class="sg-field"><input id="fg-input" class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+          <button class="sg-primary" id="fg-verify" type="button" data-i18n="login_verify"></button>
+          <div class="sg-row"><button type="button" class="sg-link" id="fg-change" data-i18n="login_change"></button><button type="button" class="sg-link" id="fg-resend"></button></div>
         </div>
 
         <div id="fg-newpw" hidden>
-          <form id="formNewPw" class="au-form" novalidate>
-            <label class="au-label" for="fgPw" data-i18n="au_newpw"></label>
-            <div class="au-field"><span class="au-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><input id="fgPw" type="password" autocomplete="new-password" maxlength="72"><button type="button" class="au-eye" data-eye="fgPw" aria-label="Show or hide password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-            <p class="au-hint" data-i18n="au_pw_help"></p>
-            <label class="au-label" for="fgUser" data-i18n="au_newuser"></label>
-            <div class="au-field"><input id="fgUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"></div>
-            <p class="au-hint" data-i18n="au_user_help"></p>
-            <button class="au-btn" type="submit" data-i18n="au_save_signin"></button>
+          <form id="formNewPw" class="sg-form" novalidate>
+            <label class="sg-label" for="fgPw" data-i18n="s_newpw"></label>
+            <div class="sg-field"><input id="fgPw" type="password" autocomplete="new-password" maxlength="72"><button type="button" class="sg-eye" data-eye="fgPw" aria-label="Show or hide password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
+            <p class="sg-hint" data-i18n="s_pw_hint"></p>
+            <label class="sg-label" for="fgUser" data-i18n="s_newuser"></label>
+            <div class="sg-field"><input id="fgUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"></div>
+            <p class="sg-hint" data-i18n="s_username_hint"></p>
+            <button class="sg-primary" type="submit" data-i18n="s_save"></button>
           </form>
         </div>
-        <div class="au-err" id="fg-err" role="alert"></div>
+        <div class="sg-err" id="fg-err" role="alert"></div>
       </section>
 
-      <!-- ============ SIGN UP ============ -->
+      <!-- ============ CREATE ACCOUNT ============ -->
       <section id="viewUp" aria-labelledby="upTitle" hidden>
-        <h1 id="upTitle" data-i18n="au_up_title"></h1>
-        <p class="au-sub" data-i18n="au_up_sub"></p>
+        <button type="button" class="sg-back" id="upBack" data-i18n="s_back"></button>
+        <h1 id="upTitle" data-i18n="s_up_title"></h1>
+        <p class="sg-sub" data-i18n="s_up_sub"></p>
 
-        <form id="formUp" class="au-form" novalidate>
-          <label class="au-label" for="upName" data-i18n="au_owner"></label>
-          <div class="au-field"><span class="au-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span><input id="upName" type="text" autocomplete="name" maxlength="120"></div>
+        <form id="formUp" class="sg-form" novalidate>
+          <label class="sg-label" for="upUser" data-i18n="s_username"></label>
+          <div class="sg-field">
+            <span class="sg-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
+            <input id="upUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20">
+          </div>
+          <p class="sg-hint" data-i18n="s_username_hint"></p>
 
-          <label class="au-label" for="upShop" data-i18n="au_shop"></label>
-          <div class="au-field"><span class="au-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l1-5h16l1 5"/><path d="M4 9v11h16V9"/><path d="M9 20v-6h6v6"/></svg></span><input id="upShop" type="text" autocomplete="organization" maxlength="160"></div>
+          <label class="sg-label" for="upName" data-i18n="s_name"></label>
+          <div class="sg-field"><input id="upName" type="text" autocomplete="name" maxlength="120"></div>
 
-          <label class="au-label" for="upPhone" data-i18n="login_phone"></label>
-          <div class="au-field"><span class="au-cc">+91</span><input id="upPhone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210"></div>
+          <label class="sg-label" for="upShop" data-i18n="s_shop"></label>
+          <div class="sg-field"><input id="upShop" type="text" autocomplete="organization" maxlength="160"></div>
 
-          <label class="au-label" for="upUser" data-i18n="au_username"></label>
-          <div class="au-field"><input id="upUser" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20"></div>
-          <p class="au-hint" data-i18n="au_user_help"></p>
+          <label class="sg-label" for="upPhone" data-i18n="login_phone"></label>
+          <div class="sg-field"><span class="sg-cc">+91</span><input id="upPhone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="14" placeholder="98765 43210"></div>
 
-          <label class="au-label" for="upPw" data-i18n="au_password"></label>
-          <div class="au-field"><span class="au-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><input id="upPw" type="password" autocomplete="new-password" maxlength="72"><button type="button" class="au-eye" data-eye="upPw" aria-label="Show or hide password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
-          <p class="au-hint" data-i18n="au_pw_help"></p>
+          <p class="sg-label" id="langLabel" data-i18n="s_langs"></p>
+          <div class="sg-langs" id="upLangs" role="group" aria-labelledby="langLabel">
+            <button type="button" class="sg-lang" data-code="en" lang="en"><b>English</b><span>English</span></button>
+            <button type="button" class="sg-lang" data-code="hi" lang="hi"><b>हिन्दी</b><span>Hindi</span></button>
+            <button type="button" class="sg-lang" data-code="te" lang="te"><b>తెలుగు</b><span>Telugu</span></button>
+            <button type="button" class="sg-lang" data-code="ta" lang="ta"><b>தமிழ்</b><span>Tamil</span></button>
+            <button type="button" class="sg-lang" data-code="kn" lang="kn"><b>ಕನ್ನಡ</b><span>Kannada</span></button>
+          </div>
+          <p class="sg-hint" id="langHint" data-i18n="s_langs_hint"></p>
 
-          <label class="au-check"><input id="upAgree" type="checkbox"><span data-i18n="au_agree"></span></label>
+          <label class="sg-label" for="upPw" data-i18n="s_password"></label>
+          <div class="sg-field">
+            <span class="sg-ic" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
+            <input id="upPw" type="password" autocomplete="new-password" maxlength="72">
+            <button type="button" class="sg-eye" data-eye="upPw" aria-label="Show or hide password"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+          </div>
+          <p class="sg-hint" data-i18n="s_pw_hint"></p>
 
-          <div class="au-code" id="up-code" hidden>
-            <p class="au-sent" id="up-sent"></p>
-            <label class="au-label" for="up-input" data-i18n="login_code"></label>
-            <input id="up-input" class="au-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······">
-            <div class="au-links"><button type="button" class="au-link" id="up-change" data-i18n="login_change"></button><button type="button" class="au-link" id="up-resend"></button></div>
+          <label class="sg-check"><input id="upAgree" type="checkbox"><span data-i18n="s_agree"></span></label>
+
+          <div class="sg-code" id="up-code" hidden>
+            <p class="sg-sent" id="up-sent"></p>
+            <label class="sg-label" for="up-input" data-i18n="login_code"></label>
+            <div class="sg-field"><input id="up-input" class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+            <div class="sg-row"><button type="button" class="sg-link" id="up-change" data-i18n="login_change"></button><button type="button" class="sg-link" id="up-resend"></button></div>
           </div>
 
-          <button class="au-btn" id="upSubmit" type="submit" data-i18n="au_send_otp"></button>
+          <button class="sg-primary" id="upSubmit" type="submit" data-i18n="au_send_otp"></button>
         </form>
-        <div class="au-err" id="up-err" role="alert"></div>
+        <div class="sg-err" id="up-err" role="alert"></div>
 
-        <div class="au-or"><span data-i18n="au_or"></span></div>
-        <div class="au-socials">
-          <a class="au-soc" href="/api/auth/social/google/start"><span class="au-g" aria-hidden="true">G</span><span data-i18n="au_google"></span></a>
-          <a class="au-soc" href="/api/auth/social/facebook/start"><span class="au-f" aria-hidden="true">f</span><span data-i18n="au_facebook"></span></a>
-        </div>
-        <p class="au-switch"><span data-i18n="au_have_acc"></span> <button type="button" class="au-link strong" id="toIn" data-i18n="au_signin_link"></button></p>
+        <p class="sg-foot"><span data-i18n="s_have_acc"></span> <button type="button" class="sg-link strong" id="toIn" data-i18n="s_signin_link"></button></p>
       </section>
 
-      <div class="au-dev" id="dev" hidden></div>
+      <div class="sg-dev" id="dev" hidden></div>
     </div>
   </main>
 </div>
@@ -193,6 +229,7 @@
 <script src="/static/dashboard/js/i18n.js"></script>
 <script src="/static/dashboard/js/i18n-login.js"></script>
 <script src="/static/dashboard/js/i18n-auth.js"></script>
+<script src="/static/dashboard/js/i18n-signin.js"></script>
 <script src="/static/dashboard/js/login.js"></script>
 </body>
 </html>

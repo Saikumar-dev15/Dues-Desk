@@ -45,7 +45,7 @@
     return `<h2>${t('set_general')}</h2><p class="sub">${t('set_general_sub')}</p>
       <form id="genForm" novalidate>
         <div class="set-grid">
-          <div class="field"><label for="fLang">${t('sf_lang')}</label><div class="sel"><select id="fLang">${I18N.LANGS.map((l) => opt(l.code, l.name + (l.code === 'en' || l.code === 'hi' ? '' : ' (' + l.english + ')'), I18N.lang === l.code)).join('')}</select></div></div>
+          <div class="field"><label for="fLang">${t('sf_lang')}</label><div class="sel"><select id="fLang">${I18N.LANGS.filter((l) => I18N.allowed().includes(l.code)).map((l) => opt(l.code, l.name + (l.code === 'en' || l.code === 'hi' ? '' : ' (' + l.english + ')'), I18N.lang === l.code)).join('')}</select></div></div>
           <div class="field"><label for="fCur">${t('sf_cur')}</label><div class="sel"><select id="fCur">${opt('INR', 'INR — Indian Rupee (₹)', true)}${['USD — US Dollar', 'EUR — Euro', 'GBP — British Pound', 'AED — UAE Dirham'].map((c) => opt(c, `${c} (${t('soon')})`, false, true)).join('')}</select></div><p class="hint">${t('sf_cur_hint')}</p></div>
           <div class="field"><label for="fTz">${t('sf_tz')}</label><div class="sel"><select id="fTz">${zones.map((z) => opt(z, zoneLabel(z), z === cur.tz)).join('')}</select></div><p class="hint">${t('sf_tz_hint')}</p></div>
           <div class="field"><label for="fWeek">${t('sf_week')}</label><div class="sel"><select id="fWeek">${[['mon', 'wk_mon'], ['sun', 'wk_sun'], ['sat', 'wk_sat']].map(([v, k]) => opt(v, t(k), cur.weekStart === v)).join('')}</select></div></div>
