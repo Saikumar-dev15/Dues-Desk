@@ -135,3 +135,36 @@ button { font: inherit; cursor: pointer; }
   .sg-card { padding: 22px 16px 18px; }
   .sg-social { gap: 8px; }
 }
+
+/* ---------- six code boxes (one hidden input drives them, so paste and SMS autofill still work) ---------- */
+.sg-digits { position: relative; display: flex; justify-content: center; gap: 7px; margin: 6px 0 4px; }
+.sg-digits::before { content: ""; order: -1; }
+.sg-digits .sg-dbox { flex: 1; max-width: 46px; height: 54px; display: grid; place-items: center; border: 1.5px solid var(--field-line); border-radius: 12px; background: #fff; font-size: 22px; font-weight: 700; color: var(--ink); }
+.sg-digits .sg-dbox.on { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37, 99, 235, .14); }
+.sg-din { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0; border: 0; font-size: 16px; }
+
+/* ---------- the lock badge on the code screen ---------- */
+.sg-lockwrap { position: relative; width: 92px; height: 92px; margin: 4px auto 14px; }
+.sg-ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid #E4ECFB; border-top-color: var(--blue); border-right-color: transparent; }
+.sg-lockc { position: absolute; inset: 10px; border-radius: 50%; background: var(--blue-soft); display: grid; place-items: center; color: var(--blue); }
+.sg-masked { margin: 0 0 14px; text-align: center; font-size: 15px; font-weight: 700; letter-spacing: .02em; color: var(--ink); }
+.sg-row-center { justify-content: center; }
+#viewOt h1, #viewCh h1 { text-align: center; }
+#viewOt .sg-sub, #viewCh .sg-sub { text-align: center; }
+#viewOt .sg-back, #viewCh .sg-back { display: block; }
+#viewOt .sg-lockwrap { display: block; }
+#viewOt .sg-foot { margin-top: 18px; }
+
+/* ---------- forgot password: two options, code first ---------- */
+.sg-choice { display: grid; gap: 10px; margin-top: 18px; }
+.sg-opt-main { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 14px 16px; border: 1.5px solid var(--blue); border-radius: 12px; background: var(--blue-soft); color: var(--ink); text-align: left; box-shadow: 0 0 0 3px rgba(37, 99, 235, .10); }
+.sg-opt-main:hover { background: #E4EFFF; }
+.sg-opt-t { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
+.sg-opt-s { font-size: 12.5px; color: var(--mut); line-height: 1.45; }
+.sg-rec { font-style: normal; font-size: 11px; font-weight: 700; color: #fff; background: var(--blue); padding: 2px 8px; border-radius: 99px; }
+.sg-alt { display: block; width: 100%; padding: 10px; background: none; border: 0; color: var(--mut); font-size: 13.5px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-align: center; }
+.sg-alt:hover { color: var(--ink); }
+
+/* the wrong-password offer: the code button is the main one, the reset option stays small below it */
+.sg-offer .sg-primary { margin-top: 12px; height: 44px; font-size: 14.5px; }
+.sg-offer .sg-alt { margin-top: 2px; }

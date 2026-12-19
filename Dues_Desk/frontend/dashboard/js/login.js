@@ -1,7 +1,7 @@
 // Sign in, create account and password reset for duesdesk. Talks to /api/auth/* (db/auth.py, db/social.py).
-// Sign in: username or mobile number + password (main). A mobile code is the second way in, and a code to the
-// registered mobile is the fallback when the password is forgotten or typed wrong. Create account: the languages are
-// chosen in the same form, so a new person goes straight into the dashboard.
+// Sign in: username or mobile number + password. When the password is wrong or forgotten, the person chooses
+// between "Log in with a code" (recommended, first) and "reset my password" (a small option below it).
+// Create account: username, details, the 1-or-2 languages, password, then the 6-digit code to the mobile.
 (() => {
   'use strict';
   const $ = (s) => document.querySelector(s);
@@ -12,12 +12,13 @@
   };
   const ACCOUNTS = 'dd_accounts';   // accounts used on THIS device: id (mobile or username) + name. No passwords.
   const USER_RE = /^[A-Za-z][A-Za-z0-9_.]{2,19}$/;
+  const CODE_LEN = 6;
   I18N.lang = store.get('dd_lang') || 'en';
 
   // ---------- helpers ----------
   const digits = (s) => s.replace(/\D/g, '').replace(/^91(?=\d{10}$)/, '').replace(/^0(?=\d{10}$)/, '');
   const validPhone = (p) => /^[6-9]\d{9}$/.test(p);
-  const codeOf = (p) => $('#' + p + '-input').value.replace(/\D/g, '');
+  const codeOf = (p) => $('#' + p + '-input').value.replace(/\D/g, '').slice(0, CODE_LEN);
   const ERR = {
     bad_phone: 'login_e_phone', bad_code: 'login_e_code', bad_identifier: 'au_e_ident', no_account: 'au_e_no_account',
     phone_taken: 'au_e_taken_phone', username_taken: 'au_e_taken_user', bad_username: 'au_e_username', bad_name: 'au_e_name',
@@ -50,10 +51,41 @@
     }
   }
 
-  // ---------- the 6-digit code boxes: ot (mobile sign-in), up (create account), fg (reset) ----------
-  const pending = { ot: '', up: '', fg: '' };   // the number (ot, up) or the username (fg) the code was sent for
+  // ---------- the six code boxes ----------
+  // Each code field is one hidden input; six boxes show what is typed. Paste, SMS autofill and the keyboard all work.
+  function drawDigits(p) {
+    const input = $('#' + p + '-input');
+    const box = input.closest('.sg-digits');
+    if (!box) return;
+    let cells = box.querySelectorAll('.sg-dbox');
+    if (cells.length !== CODE_LEN) {
+      box.querySelectorAll('.sg-dbox').forEach((c) => c.remove());
+      for (let i = 0; i < CODE_LEN; i++) {
+        const c = document.createElement('span');
+        c.className = 'sg-dbox';
+        box.insertBefore(c, input);
+      }
+      cells = box.querySelectorAll('.sg-dbox');
+    }
+    const v = codeOf(p);
+    cells.forEach((c, i) => { c.textContent = v[i] || ''; c.classList.toggle('on', i === v.length && v.length < CODE_LEN); });
+  }
+  function mountDigits() {
+    ['ot', 'up', 'fg'].forEach((p) => {
+      const input = $('#' + p + '-input');
+      if (!input) return;
+      input.addEventListener('input', () => { input.value = codeOf(p); drawDigits(p); });
+      drawDigits(p);
+    });
+  }
+
+  // ---------- the code screens: ot (mobile sign-in), up (create account), fg (reset) ----------
+  const pending = { ot: '', up: '', fg: '' };   // the mobile number (ot in phone mode, up) or the typed username/number (ot in ident mode, fg)
   const sentTo = { ot: '', up: '', fg: '' };
+  let otMode = 'phone';                          // 'phone' or 'ident'
+  let otBack = 'in';                             // where "Back" on the code screen goes
   let left = 0, timer = null;
+  const sentText = (p) => (p === 'ot' ? sentTo[p] : I18N.t('login_sent', { phone: sentTo[p] }));
   function tick() {
     for (const p of ['ot', 'up', 'fg']) {
       const b = $('#' + p + '-resend');
@@ -66,14 +98,25 @@
     left = 30; tick(); clearInterval(timer);
     timer = setInterval(() => { left = Math.max(0, left - 1); tick(); if (!left) clearInterval(timer); }, 1000);
   }
+  // the title and line above the sign-in code: "Sign in with a mobile code" before sending, "Verify it's you" after
+  let otHead = ['s_otp_title', 's_otp_sub'];
+  function applyOtHead() {
+    $('#otTitle').textContent = I18N.t(otHead[0]);
+    $('#otSub').textContent = I18N.t(otHead[1]);
+  }
   function showCode(p, masked, devCode) {
     sentTo[p] = masked;
     $('#' + p + '-code').hidden = false;
     if (p === 'fg') { $('#fg-ident').hidden = true; $('#fg-newpw').hidden = true; }
+    if (p === 'ot') {
+      $('#formOtp').hidden = true;
+      otHead = ['s_verify_title', 's_verify_sub']; applyOtHead();
+    }
     $('#' + p + '-input').value = '';
-    $('#' + p + '-sent').textContent = I18N.t('login_sent', { phone: masked });
+    $('#' + p + '-sent').textContent = sentText(p);
     const dev = $('#dev');
     dev.hidden = !devCode; dev.textContent = devCode ? 'Demo code: ' + devCode : '';   // only when the server echoes codes
+    drawDigits(p);
     $('#' + p + '-input').focus();
     countdown();
   }
@@ -82,15 +125,25 @@
     const box = $('#' + p + '-code');
     if (box) box.hidden = true;
     if (p === 'fg') { $('#fg-ident').hidden = false; $('#fg-newpw').hidden = true; }
+    if (p === 'ot') { $('#formOtp').hidden = otMode === 'ident'; otHead = ['s_otp_title', 's_otp_sub']; applyOtHead(); }
   }
 
   // ---------- sending codes ----------
-  async function sendLogin(phone) {
+  async function sendLogin(phone) {                 // mobile sign-in, phone entered on the screen
+    otMode = 'phone'; otBack = 'in';
     showErr('ot', null);
     const r = await call('ot', '/api/auth/otp/request', { phone, purpose: 'login' });
     if (!r) return;
     if (!r.ok) return fail('ot', r.status, r.j);
-    pending.ot = phone; showCode('ot', r.j.maskedPhone, r.j.devCode);
+    pending.ot = phone; sentTo.ot = ''; showCode('ot', r.j.maskedPhone, r.j.devCode);
+  }
+  async function sendLoginIdent(ident, errP) {      // forgot password: username or number typed on the page
+    otMode = 'ident'; otBack = errP === 'ch' ? 'ch' : 'in';
+    showErr(errP, null);
+    const r = await call(errP, '/api/auth/otp/request', { identifier: ident, purpose: 'login' });
+    if (!r) return;
+    if (!r.ok) return fail(errP, r.status, r.j);
+    pending.ot = ident; show('ot'); showCode('ot', r.j.maskedPhone, r.j.devCode);
   }
   async function sendSignup(phone) {
     showErr('up', null);
@@ -109,10 +162,15 @@
   }
 
   // ---------- views ----------
-  const VIEWS = { in: '#viewIn', ot: '#viewOt', up: '#viewUp', fg: '#viewFg' };
+  const VIEWS = { in: '#viewIn', ch: '#viewCh', ot: '#viewOt', up: '#viewUp', fg: '#viewFg' };
   function show(v) {
     for (const k of Object.keys(VIEWS)) $(VIEWS[k]).hidden = k !== v;
     window.scrollTo({ top: 0 });
+  }
+  function openChooser() {                          // "Forgot password?"
+    show('ch');
+    $('#chIdent').value = $('#ident').value.trim();
+    showErr('ch', null);
   }
 
   // ---------- sign in with username / mobile + password (the main way) ----------
@@ -125,7 +183,7 @@
     if (!r) return;
     if (!r.ok) {
       fail('in', r.status, r.j);
-      if (r.j.canUseOtp) $('#in-offer').hidden = false;
+      if (r.j.canUseOtp) $('#in-offer').hidden = false;   // wrong password: the two choices appear
       return;
     }
     saveCredential(identifier, password, r.j.user);
@@ -133,7 +191,7 @@
   }
   function hideOffer() { $('#in-offer').hidden = true; }
 
-  // ---------- sign in with a mobile code (second way) ----------
+  // ---------- sign in with a mobile code (phone entered here, or the forgot-password choice) ----------
   async function sendOt(e) {
     e.preventDefault(); showErr('ot', null);
     const p = digits($('#phone').value);
@@ -142,14 +200,22 @@
   }
   async function verifyOt() {
     const code = codeOf('ot');
-    if (code.length !== 6) return showErr('ot', 'login_e_code');
-    const r = await call('ot', '/api/auth/otp/verify', { phone: pending.ot, code, purpose: 'login' });
+    if (code.length !== CODE_LEN) return showErr('ot', 'login_e_code');
+    const body = otMode === 'ident'
+      ? { identifier: pending.ot, code, purpose: 'login' }
+      : { phone: pending.ot, code, purpose: 'login' };
+    const r = await call('ot', '/api/auth/otp/verify', body);
     if (!r) return;
     if (!r.ok) return fail('ot', r.status, r.j);
     remember(r.j.user); goHome(r.j.user);
   }
+  function backFromCode() {
+    if (otBack === 'ch') { hideCode('ot'); show('ch'); return; }
+    if (otMode === 'ident') { hideCode('ot'); show('in'); return; }
+    hideCode('ot'); show('in');
+  }
 
-  // ---------- forgot password ----------
+  // ---------- forgot password: reset with a code (the second option) ----------
   let resetToken = '';
   function startForgot(ident) {
     show('fg'); hideCode('fg'); showErr('fg', null);
@@ -164,7 +230,7 @@
   }
   async function fgVerify() {
     const code = codeOf('fg');
-    if (code.length !== 6) return showErr('fg', 'login_e_code');
+    if (code.length !== CODE_LEN) return showErr('fg', 'login_e_code');
     const r = await call('fg', '/api/auth/otp/verify', { identifier: pending.fg, code, purpose: 'reset' });
     if (!r) return;
     if (!r.ok) return fail('fg', r.status, r.j);
@@ -184,7 +250,7 @@
     remember(r.j.user); goHome(r.j.user);
   }
 
-  // ---------- create account: username, details, languages, password, then the mobile code ----------
+  // ---------- create account: username, details, languages, password, then the code ----------
   const picks = [];
   function renderLangs() {
     document.querySelectorAll('#upLangs .sg-lang').forEach((b) => {
@@ -226,7 +292,7 @@
     if (bad) return showErr('up', bad);
     if (pending.up !== v.phone) return void sendSignup(v.phone);   // first press (or the number changed): send the code
     const code = codeOf('up');
-    if (code.length !== 6) return showErr('up', 'login_e_code');
+    if (code.length !== CODE_LEN) return showErr('up', 'login_e_code');
     const r = await call('up', '/api/auth/signup', {
       username: v.username, name: v.name, shopName: v.shop, phone: v.phone, password: v.password,
       agree: v.agree, languages: v.languages, code,
@@ -256,7 +322,7 @@
     $('#savedName').textContent = a.name || '';
     $('#savedId').textContent = /^\d+$/.test(a.id) ? '+91 ••••• ' + a.id.slice(-4) : a.id;
   }
-  function useSaved() {   // one tap: the username box is filled and the password box is ready
+  function useSaved() {
     const a = accounts()[0];
     if (!a) return;
     $('#ident').value = a.id;
@@ -277,7 +343,7 @@
     } catch { /* nothing saved, or the person closed the choice */ }
   }
 
-  // After signing in: a new account always has its languages now; a Google/Facebook account may not, so it picks them.
+  // After signing in: a new account always has its languages; a Google/Facebook account may not, so it picks them.
   function goHome(user) {
     if (user) {
       const picks = user.languages || [];
@@ -295,19 +361,23 @@
       el.textContent = I18N.t(el.dataset.i18n, el.dataset.n ? { n: el.dataset.n } : {});
     });
     document.querySelectorAll('[data-i18n-ph]').forEach((el) => { el.placeholder = I18N.t(el.dataset.i18nPh); });
-    for (const p of ['in', 'ot', 'up', 'fg']) {
+    applyOtHead();
+    for (const p of ['in', 'ch', 'ot', 'up', 'fg']) {
       if (errs[p]) showErr(p, errs[p][0], errs[p][1]);
+    }
+    for (const p of ['ot', 'up', 'fg']) {
       const sent = $('#' + p + '-sent');
-      if (sent && sentTo[p]) sent.textContent = I18N.t('login_sent', { phone: sentTo[p] });
+      if (sent && sentTo[p]) sent.textContent = sentText(p);
     }
     renderSaved(); renderButtons(); renderLangs(); tick();
   }
 
   // ---------- wiring ----------
   $('#formPass').onsubmit = signIn;
-  $('#forgotLink').onclick = () => startForgot($('#ident').value.trim());
-  $('#offerBtn').onclick = () => startForgot($('#ident').value.trim());
-  $('#useCode').onclick = () => { show('ot'); $('#phone').focus(); };
+  $('#forgotLink').onclick = openChooser;
+  $('#offerCode').onclick = () => sendLoginIdent($('#ident').value.trim(), 'in');
+  $('#offerReset').onclick = () => startForgot($('#ident').value.trim());
+  $('#useCode').onclick = () => { otMode = 'phone'; otBack = 'in'; hideCode('ot'); show('ot'); $('#formOtp').hidden = false; $('#phone').focus(); };
   $('#saved').onclick = useSaved;
   $('#notYou').onclick = () => { store.del(ACCOUNTS); renderSaved(); };
   $('#toUp').onclick = () => { show('up'); renderButtons(); renderLangs(); };
@@ -317,18 +387,33 @@
     else if (r) fail('in', r.status, r.j);
   };
 
-  $('#otBack').onclick = () => show('in');
+  $('#chBack').onclick = () => show('in');
+  $('#chCode').onclick = () => {
+    const v = $('#chIdent').value.trim();
+    if (!v) return showErr('ch', 'au_e_ident');
+    sendLoginIdent(v, 'ch');
+  };
+  $('#chReset').onclick = () => {
+    const v = $('#chIdent').value.trim();
+    if (!v) return showErr('ch', 'au_e_ident');
+    startForgot(v);
+  };
+
+  $('#otBack').onclick = backFromCode;
   $('#formOtp').onsubmit = sendOt;
   $('#ot-verify').onclick = verifyOt;
-  $('#ot-input').addEventListener('input', () => { if (codeOf('ot').length === 6) verifyOt(); });
+  $('#ot-input').addEventListener('input', () => { if (codeOf('ot').length === CODE_LEN) verifyOt(); });
   $('#ot-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') verifyOt(); });
-  $('#ot-change').onclick = () => { hideCode('ot'); $('#phone').focus(); };
-  $('#ot-resend').onclick = () => { if (!left) sendLogin(pending.ot); };
+  $('#ot-change').onclick = () => {
+    if (otMode === 'ident') return backFromCode();
+    hideCode('ot'); $('#phone').focus();
+  };
+  $('#ot-resend').onclick = () => { if (!left) (otMode === 'ident' ? sendLoginIdent(pending.ot, 'ot') : sendLogin(pending.ot)); };
 
   $('#fgBack').onclick = () => show('in');
   $('#formFg').onsubmit = fgSend;
   $('#fg-verify').onclick = fgVerify;
-  $('#fg-input').addEventListener('input', () => { if (codeOf('fg').length === 6) fgVerify(); });
+  $('#fg-input').addEventListener('input', () => { if (codeOf('fg').length === CODE_LEN) fgVerify(); });
   $('#fg-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') fgVerify(); });
   $('#fg-change').onclick = () => { hideCode('fg'); $('#fgIdent').focus(); };
   $('#fg-resend').onclick = () => { if (!left) sendReset(pending.fg); };
@@ -338,7 +423,7 @@
   $('#toIn').onclick = () => show('in');
   $('#formUp').onsubmit = upSubmit;
   document.querySelectorAll('#upLangs .sg-lang').forEach((b) => { b.onclick = () => toggleLang(b.dataset.code); });
-  $('#up-input').addEventListener('input', () => { if (codeOf('up').length === 6) $('#formUp').requestSubmit(); });
+  $('#up-input').addEventListener('input', () => { if (codeOf('up').length === CODE_LEN) $('#formUp').requestSubmit(); });
   $('#upPhone').addEventListener('input', () => {   // a different number needs its own code
     if (pending.up && digits($('#upPhone').value) !== pending.up) { hideCode('up'); renderButtons(); }
   });
@@ -353,9 +438,10 @@
   const q = new URLSearchParams(location.search);
   const notice = { off: 'au_social_off', failed: 'au_social_failed', disabled: 'au_e_disabled' }[q.get('social')];
   if (notice) showErr('in', notice);
+  mountDigits();
   renderSaved(); apply();
   fetch('/api/auth/me').then((r) => r.json()).then((j) => {
-    if (j.user) return goHome(j.user);   // already signed in: go on
+    if (j.user) return goHome(j.user);
     $('#guest').hidden = !j.guestAllowed;
   }).catch(() => { /* server unreachable: the form says so when used */ });
 })();

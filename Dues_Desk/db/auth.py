@@ -272,6 +272,16 @@ async def otp_request(request: Request, j: dict):
     purpose = j.get('purpose') or 'login'
     if purpose not in ('login', 'signup'):
         raise Refuse('bad_purpose')
+    if purpose == 'login' and 'identifier' in j:  # a username or mobile number typed by someone who forgot the password
+        async with engine.session() as db:
+            user = await find_user(db, j.get('identifier'))
+        if user is None:
+            raise Refuse('no_account', 404)
+        if not user.phone:
+            raise Refuse('no_phone_on_account')
+        if not user.is_active:
+            raise Refuse('account_disabled', 403)
+        return await _send(request, user.phone, 'login')
     phone = normalize_phone(j.get('phone'))
     if not phone:
         raise Refuse('bad_phone')
@@ -298,7 +308,7 @@ async def otp_verify(request: Request, j: dict):
         raise Refuse('bad_code')
     now = datetime.utcnow()
     async with engine.session() as db:
-        if purpose == 'reset':
+        if purpose == 'reset' or 'identifier' in j:   # by username or mobile number
             user = await find_user(db, j.get('identifier'))
         else:
             phone = normalize_phone(j.get('phone'))

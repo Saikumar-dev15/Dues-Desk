@@ -96,8 +96,9 @@
         </form>
 
         <div class="sg-offer" id="in-offer" hidden>
-          <p data-i18n="au_offer_txt"></p>
-          <button type="button" class="sg-secondary" id="offerBtn" data-i18n="au_offer_btn"></button>
+          <p data-i18n="s_offer_txt"></p>
+          <button type="button" class="sg-primary" id="offerCode"><span data-i18n="s_opt_code"></span></button>
+          <button type="button" class="sg-alt" id="offerReset" data-i18n="s_opt_reset"></button>
         </div>
         <div class="sg-err" id="in-err" role="alert"></div>
 
@@ -106,11 +107,31 @@
         <button type="button" class="sg-guest" id="guest" hidden data-i18n="s_guest"></button>
       </section>
 
-      <!-- ============ SIGN IN (mobile code, second way) ============ -->
+      <!-- ============ FORGOT PASSWORD: two options, code first ============ -->
+      <section id="viewCh" aria-labelledby="chTitle" hidden>
+        <button type="button" class="sg-back" id="chBack" data-i18n="s_back"></button>
+        <h1 id="chTitle" data-i18n="s_ch_title"></h1>
+        <p class="sg-sub" data-i18n="s_ch_sub"></p>
+
+        <label class="sg-label" for="chIdent" data-i18n="s_ident"></label>
+        <div class="sg-field"><input id="chIdent" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" data-i18n-ph="s_ident_ph"></div>
+
+        <div class="sg-choice">
+          <button type="button" class="sg-opt-main" id="chCode">
+            <span class="sg-opt-t"><span data-i18n="s_opt_code"></span><em class="sg-rec" data-i18n="s_recommended"></em></span>
+            <span class="sg-opt-s" data-i18n="s_opt_code_sub"></span>
+          </button>
+          <button type="button" class="sg-alt" id="chReset" data-i18n="s_opt_reset"></button>
+        </div>
+        <div class="sg-err" id="ch-err" role="alert"></div>
+      </section>
+
+      <!-- ============ SIGN IN (mobile code) ============ -->
       <section id="viewOt" aria-labelledby="otTitle" hidden>
         <button type="button" class="sg-back" id="otBack" data-i18n="s_back"></button>
-        <h1 id="otTitle" data-i18n="s_otp_title"></h1>
-        <p class="sg-sub" data-i18n="s_otp_sub"></p>
+        <div class="sg-lockwrap" aria-hidden="true"><span class="sg-ring"></span><span class="sg-lockc"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/><circle cx="12" cy="16" r="1.2" fill="currentColor"/></svg></span></div>
+        <h1 id="otTitle"></h1>
+        <p class="sg-sub" id="otSub"></p>
 
         <form id="formOtp" class="sg-form" novalidate>
           <label class="sg-label" for="phone" data-i18n="login_phone"></label>
@@ -119,11 +140,11 @@
         </form>
 
         <div class="sg-code" id="ot-code" hidden>
-          <p class="sg-sent" id="ot-sent"></p>
-          <label class="sg-label" for="ot-input" data-i18n="login_code"></label>
-          <div class="sg-field"><input id="ot-input" class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+          <p class="sg-masked" id="ot-sent"></p>
+          <div class="sg-digits"><input id="ot-input" class="sg-din" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code"></div>
           <button class="sg-primary" id="ot-verify" type="button" data-i18n="login_verify"></button>
-          <div class="sg-row"><button type="button" class="sg-link" id="ot-change" data-i18n="login_change"></button><button type="button" class="sg-link" id="ot-resend"></button></div>
+          <p class="sg-foot"><span data-i18n="s_no_code"></span> <button type="button" class="sg-link strong" id="ot-resend"></button></p>
+          <div class="sg-row sg-row-center"><button type="button" class="sg-link" id="ot-change" data-i18n="login_change"></button></div>
         </div>
         <div class="sg-err" id="ot-err" role="alert"></div>
       </section>
@@ -145,7 +166,7 @@
         <div class="sg-code" id="fg-code" hidden>
           <p class="sg-sent" id="fg-sent"></p>
           <label class="sg-label" for="fg-input" data-i18n="login_code"></label>
-          <div class="sg-field"><input id="fg-input" class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+          <div class="sg-digits"><input id="fg-input" class="sg-din" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code"></div>
           <button class="sg-primary" id="fg-verify" type="button" data-i18n="login_verify"></button>
           <div class="sg-row"><button type="button" class="sg-link" id="fg-change" data-i18n="login_change"></button><button type="button" class="sg-link" id="fg-resend"></button></div>
         </div>
@@ -210,7 +231,7 @@
           <div class="sg-code" id="up-code" hidden>
             <p class="sg-sent" id="up-sent"></p>
             <label class="sg-label" for="up-input" data-i18n="login_code"></label>
-            <div class="sg-field"><input id="up-input" class="sg-otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="••••••"></div>
+            <div class="sg-digits"><input id="up-input" class="sg-din" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" aria-label="6-digit code"></div>
             <div class="sg-row"><button type="button" class="sg-link" id="up-change" data-i18n="login_change"></button><button type="button" class="sg-link" id="up-resend"></button></div>
           </div>
 

@@ -76,3 +76,31 @@ I18N.add({
     s_e_pick: "अपने डैशबोर्ड के लिए एक या दो भाषाएँ चुनें।"
   }
 });
+
+// Words for the forgot-password choice and the code screen.
+I18N.add({
+  en: {
+    s_offer_txt: "Wrong password, or forgot it? Choose how to get back in.",
+    s_opt_code: "Log in with a code",
+    s_opt_code_sub: "We send a 6-digit code to your mobile. The fastest way in.",
+    s_recommended: "Recommended",
+    s_opt_reset: "I want to reset my password instead",
+    s_ch_title: "Forgot your password?",
+    s_ch_sub: "Choose how you want to get back in.",
+    s_verify_title: "Verify it's you",
+    s_verify_sub: "Enter the 6-digit code we just sent to",
+    s_no_code: "Didn't get a code?"
+  },
+  hi: {
+    s_offer_txt: "पासवर्ड गलत है या भूल गए? वापस अंदर जाने का तरीका चुनें।",
+    s_opt_code: "कोड से लॉग इन करें",
+    s_opt_code_sub: "आपके मोबाइल पर 6 अंकों का कोड आएगा। सबसे तेज़ तरीका।",
+    s_recommended: "सुझाया गया",
+    s_opt_reset: "मैं पासवर्ड बदलना चाहता हूँ",
+    s_ch_title: "पासवर्ड भूल गए?",
+    s_ch_sub: "वापस अंदर जाने का तरीका चुनें।",
+    s_verify_title: "पक्का करें कि आप ही हैं",
+    s_verify_sub: "हमने जो 6 अंकों का कोड भेजा है, वह डालें",
+    s_no_code: "कोड नहीं मिला?"
+  }
+});
