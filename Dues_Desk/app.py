@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from db import auth as dbauth, engine as dbengine, middleware as dbmw, social as dbsocial, store as dbstore
+from db import auth as dbauth, engine as dbengine, middleware as dbmw, otp_store as dbotp, social as dbsocial, store as dbstore
 from dotenv import load_dotenv        #type: ignore 
 from contextvars import ContextVar
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile          #type: ignore 
@@ -757,6 +757,7 @@ def keyterms(s):  # names and words the speech model should listen for
 async def lifespan(_):
     dbauth.check_config()
     await dbengine.init_db()  # creates missing tables; the database is PostgreSQL when DATABASE_URL is set
+    await dbotp.start()  # one-time codes live in Redis when REDIS_URL is set (never raises: a Redis outage must not stop the app)
     await sarvam.start()
     if sarvam.enabled:  # no start-up pre-generation any more: voice is made on demand
         log.info('Sarvam voice is ready (STT %s, TTS %s / %s). Only the buyer reply is saved to disk.', sarvam.stt_model, sarvam.tts_model, sarvam.speaker['hi'])
@@ -764,6 +765,7 @@ async def lifespan(_):
         log.warning('No SARVAM_API_KEY found: using the browser voice. Add the key to .env to enable Sarvam.')
     yield
     await sarvam.close()
+    await dbotp.close()
     await dbengine.close()
 
 app = FastAPI(title='Dues Desk', lifespan=lifespan)
@@ -873,7 +875,13 @@ async def healthz():
         await dbengine.ping()
     except Exception:
         return JSONResponse({'ok': False}, status_code=503)
-    return {'ok': True}
+    if not dbotp.enabled():
+        return {'ok': True}
+    try:  # reported, but it does not turn the check red: with Redis down only mobile-code sign-in stops, everything else works
+        await dbotp.ping()
+        return {'ok': True, 'redis': 'up'}
+    except dbotp.OtpUnavailable:
+        return {'ok': True, 'redis': 'down'}
 
 @app.get('/login')  # sign in (password first, mobile code second) and sign up
 def login_page():

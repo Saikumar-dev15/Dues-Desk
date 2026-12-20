@@ -97,4 +97,4 @@ def test_logout_ends_the_session(client):
 
 
 def test_healthz(client):
-    assert client.get('/healthz').json() == {'ok': True}
+    assert client.get('/healthz').json()['ok'] is True  # (plus 'redis': up/down when REDIS_URL is set)

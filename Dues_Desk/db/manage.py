@@ -12,7 +12,7 @@ from sqlalchemy.dialects import postgresql             #type: ignore
 from sqlalchemy.schema import CreateIndex, CreateTable    #type: ignore 
 
 load_dotenv()
-from . import engine  # noqa: E402
+from . import engine, otp_store  # noqa: E402
 from .models import AuditLog, AuthOtp, AuthSession, Base, Due, User  # noqa: E402
 
 
@@ -38,6 +38,12 @@ async def main(cmd):
                 print(m.__tablename__, await db.scalar(select(func.count()).select_from(m)))
             if engine.get_engine().dialect.name == 'postgresql':
                 print('server', await db.scalar(text('show server_version')))
+        if otp_store.enabled():
+            try:
+                print('redis (one-time codes)', 'up' if await otp_store.ping() else 'down')
+            except otp_store.OtpUnavailable as e:
+                print('redis (one-time codes) DOWN:', e)
+            await otp_store.close()
     elif cmd == 'cleanup':
         now = datetime.utcnow()
         async with engine.session() as db:

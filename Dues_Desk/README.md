@@ -75,3 +75,33 @@ See `.env.example`. You can change the voice (`SARVAM_TTS_SPEAKER`), speed (`SAR
 Logged-in shopkeepers are stored in PostgreSQL (with phone + OTP login), WhatsApp replies reach them even after a restart, and the
 app speaks English, Hindi, Telugu, Tamil and Kannada. How it works, how to run it, what was tested: **[DATABASE_AND_LANGUAGES.md](DATABASE_AND_LANGUAGES.md)**,
 WhatsApp specifics: [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
+
+
+
+# Dues Desk: one-time codes in Redis (PostgreSQL stays the main database)
+
+Built and tested on top of your commit `4d98470` ("Set local lock timeout for table creation").
+
+## Apply
+Either, from the repo root:
+```
+git apply redis-otp.patch
+```
+or copy the files in `Dues_Desk/` over your project (same paths). Then:
+```
+pip install -r Dues_Desk/requirements.txt
+```
+Set `REDIS_URL=redis://:PASSWORD@HOST:6379/0` (docker compose already wires it: set `REDIS_PASSWORD`). Empty `REDIS_URL` = old PostgreSQL behaviour (rollback).
+
+## What is in it
+| file | what |
+|---|---|
+| `Dues_Desk/db/otp_store.py` | NEW. Redis store: atomic Lua scripts for "rate-limit + save code" and "check code + use it up" |
+| `Dues_Desk/db/auth.py` | `_send` and `_check_code` use Redis when `REDIS_URL` is set (old PostgreSQL code kept as the fallback) |
+| `Dues_Desk/app.py` | start/close Redis in the lifespan; `/healthz` reports `redis: up/down` (only when enabled) |
+| `Dues_Desk/db/engine.py` | **bug fix in your last commit**: `init_db` set a lock timeout but no longer took the lock, so 4 workers on an empty database crashed at start-up about half the time. Both lines are back |
+| `Dues_Desk/db/manage.py` | `python -m db.manage check` also pings Redis |
+| `Dues_Desk/docker-compose.yml`, `requirements.txt` | Redis service (password, no disk, not published), `redis` package |
+| `Dues_Desk/scripts/load_test_otp.py` | the 20-agent live test |
+| `Dues_Desk/tests/test_otp_store.py` | 14 tests (skipped when no Redis); `tests/test_database.py` healthz assertion relaxed |
+| `Dues_Desk/docs/REDIS_OTP.md`, `DATABASE_AND_LANGUAGES.md` | how it works, settings, what happens when Redis is down |

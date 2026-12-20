@@ -16,7 +16,8 @@ workers / servers and nobody loses anything.
 | Data | Table | Notes |
 |---|---|---|
 | Users (phone, name, shop, language) | `users` | phone is the login; UUID ids |
-| Login sessions, OTP codes | `auth_sessions`, `auth_otps` | only hashes are stored (code, token) |
+| Login sessions | `auth_sessions` | only a hash of the token is stored |
+| One-time codes + code rate limits | **Redis** (`db/otp_store.py`); `auth_otps` only when `REDIS_URL` is empty | only a keyed hash of the code is stored; codes expire by themselves, see docs/REDIS_OTP.md |
 | Open dues **and** paid invoices | `dues` | one row each; indexed by user, status, date, buyer |
 | Calendar, chats, contacts, goals, settings, points | `workspaces` | one JSONB document per user, `version` column for conflict detection |
 | Chat attachments | `files` | bytes stay out of the JSON; loaded only on download |

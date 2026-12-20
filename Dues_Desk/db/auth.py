@@ -18,6 +18,8 @@ Settings
                    browser also signs out (for shared phones). Nothing is kept for 30 days.
   ALLOW_GUEST      1 (default) shows the "try without an account" button. Set 0 before real users arrive.
   APP_SECRET, APP_ENV, DEV_OTP_ECHO, COOKIE_SECURE, TRUST_PROXY: as before.
+  REDIS_URL        where the one-time codes and the code rate limits live (db/otp_store.py). Empty -> the old PostgreSQL table
+                   auth_otps, which is only safe for one process on a laptop. Sessions and accounts stay in PostgreSQL either way.
 """
 import asyncio
 import hashlib
@@ -34,7 +36,7 @@ from fastapi import APIRouter, Request  # type: ignore
 from fastapi.responses import JSONResponse  # type: ignore
 from sqlalchemy import func, select, update  # type: ignore
 
-from . import engine, sms
+from . import engine, otp_store, sms
 from .models import LANGS, AuditLog, AuthOtp, AuthSession, User
 
 log = logging.getLogger('dues-desk.auth')
@@ -89,6 +91,9 @@ def check_config():
         raise RuntimeError('AUTH_MODE must be optional or required')
     if PRODUCTION and not sms.can_deliver() and os.getenv('DEV_OTP_ECHO') != '1':
         log.error('APP_ENV=production but OTP_PROVIDER=%s cannot send SMS: codes will not reach people until twilio or msg91 is set up', sms.provider())
+    if PRODUCTION and not otp_store.enabled():
+        log.error('APP_ENV=production but REDIS_URL is empty: one-time codes use the PostgreSQL table, where simultaneous requests can reuse a code and '
+                  'beat the attempt and SMS limits. Set REDIS_URL.')
 
 
 def normalize_phone(raw):
@@ -226,7 +231,12 @@ async def _user_from_reset(db, token):
 
 
 async def _check_code(db, phone, code, purpose, now):
-    """(None, 0) when the code is right, and it is used up. Otherwise (error, tries left). The caller commits."""
+    """(None, 0) when the code is right, and it is used up. Otherwise (error, tries left). The caller commits (PostgreSQL mode only)."""
+    if otp_store.enabled():  # Redis decides atomically; `db` and `now` are not needed
+        try:
+            return await otp_store.verify(phone, purpose, _hash_code(phone, code, purpose), MAX_ATTEMPTS)
+        except otp_store.OtpUnavailable:
+            raise Refuse('otp_unavailable', 503)
     otp = (await db.execute(select(AuthOtp).where(AuthOtp.phone == phone, AuthOtp.purpose == purpose, AuthOtp.consumed_at.is_(None),
                                                   AuthOtp.expires_at > now).order_by(AuthOtp.created_at.desc()).limit(1))).scalar_one_or_none()
     if otp is None:
@@ -249,14 +259,22 @@ async def _send(request, phone, purpose):
     if PRODUCTION and not sms.can_deliver() and os.getenv('DEV_OTP_ECHO') != '1':
         raise Refuse('sms_not_configured', 503)
     now, ip = datetime.utcnow(), client_ip(request)
-    async with engine.session() as db:
-        def count(col, val, mins):
-            return db.scalar(select(func.count()).select_from(AuthOtp).where(col == val, AuthOtp.created_at > now - timedelta(minutes=mins)))
-        if await count(AuthOtp.phone, phone, 10) >= 3 or await count(AuthOtp.phone, phone, 1440) >= 10 or (ip and await count(AuthOtp.ip, ip, 60) >= 20):
-            raise Refuse('too_many_requests', 429)
-        code = f'{secrets.randbelow(10**6):06d}'
-        db.add(AuthOtp(phone=phone, purpose=purpose, code_hash=_hash_code(phone, code, purpose), ip=ip, expires_at=now + timedelta(minutes=OTP_MINUTES)))
-        await db.commit()
+    code = f'{secrets.randbelow(10**6):06d}'
+    if otp_store.enabled():  # Redis: the limits and the stored code are handled in ONE atomic step (db/otp_store.py)
+        try:
+            await otp_store.issue(phone, purpose, ip, _hash_code(phone, code, purpose), OTP_MINUTES * 60)
+        except otp_store.RateLimited as e:
+            raise Refuse('too_many_requests', 429, retryAfter=e.retry_after)
+        except otp_store.OtpUnavailable:
+            raise Refuse('otp_unavailable', 503)
+    else:  # PostgreSQL (laptop / tests / no Redis yet)
+        async with engine.session() as db:
+            def count(col, val, mins):
+                return db.scalar(select(func.count()).select_from(AuthOtp).where(col == val, AuthOtp.created_at > now - timedelta(minutes=mins)))
+            if await count(AuthOtp.phone, phone, 10) >= 3 or await count(AuthOtp.phone, phone, 1440) >= 10 or (ip and await count(AuthOtp.ip, ip, 60) >= 20):
+                raise Refuse('too_many_requests', 429)
+            db.add(AuthOtp(phone=phone, purpose=purpose, code_hash=_hash_code(phone, code, purpose), ip=ip, expires_at=now + timedelta(minutes=OTP_MINUTES)))
+            await db.commit()
     try:
         await sms.send_otp(phone, code)
     except sms.SmsError:
@@ -272,16 +290,6 @@ async def otp_request(request: Request, j: dict):
     purpose = j.get('purpose') or 'login'
     if purpose not in ('login', 'signup'):
         raise Refuse('bad_purpose')
-    if purpose == 'login' and 'identifier' in j:  # a username or mobile number typed by someone who forgot the password
-        async with engine.session() as db:
-            user = await find_user(db, j.get('identifier'))
-        if user is None:
-            raise Refuse('no_account', 404)
-        if not user.phone:
-            raise Refuse('no_phone_on_account')
-        if not user.is_active:
-            raise Refuse('account_disabled', 403)
-        return await _send(request, user.phone, 'login')
     phone = normalize_phone(j.get('phone'))
     if not phone:
         raise Refuse('bad_phone')
@@ -308,7 +316,7 @@ async def otp_verify(request: Request, j: dict):
         raise Refuse('bad_code')
     now = datetime.utcnow()
     async with engine.session() as db:
-        if purpose == 'reset' or 'identifier' in j:   # by username or mobile number
+        if purpose == 'reset':
             user = await find_user(db, j.get('identifier'))
         else:
             phone = normalize_phone(j.get('phone'))
