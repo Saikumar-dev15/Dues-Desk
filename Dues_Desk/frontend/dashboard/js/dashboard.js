@@ -144,8 +144,10 @@
     document.documentElement.lang = I18N.lang;
     document.querySelectorAll('[data-i18n]').forEach((e) => { e.textContent = t(e.dataset.i18n); });
     document.querySelectorAll('[data-i18n-title]').forEach((e) => { e.title = t(e.dataset.i18nTitle); });
-    for (const l of I18N.codes) { const b = $('#' + l); if (b) b.classList.toggle('on', l === I18N.lang); b.setAttribute('aria-pressed', l === I18N.lang); }
+    for (const l of I18N.codes) { const b = $('#' + l); if (b) { b.classList.toggle('on', l === I18N.lang); b.setAttribute('aria-pressed', l === I18N.lang); } }
   }
+  // Only the languages this person picked at sign-up get a button (the same list every other page uses); one language = nothing to switch.
+  { const bar = document.querySelector('.lang'); if (bar) { bar.innerHTML = I18N.switcher(); bar.style.display = bar.innerHTML ? '' : 'none'; } }
   for (const l of I18N.codes) if ($('#' + l)) $('#' + l).onclick = () => { I18N.lang = l; store.set('dd_lang', l); applyStatic(); render(); };
 
   function setTheme(v) {

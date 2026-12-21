@@ -416,7 +416,7 @@ def register(app, get_session, reminder_text):
             return _fail('no_channel', 409)        # both the In-app chat and the WhatsApp channel are switched off
         if want_wa and not linked and not st['channels'].get('chat', True):
             return _fail('no_phone', 409)          # WhatsApp is the only channel but this buyer has no phone number yet
-        lang = j.get('lang') if j.get('lang') in ('hi', 'en') else 'hi'
+        lang = j.get('lang') if j.get('lang') in ('hi', 'en', 'te', 'ta', 'kn') else 'hi'   # was ('hi', 'en'): Telugu / Tamil / Kannada reminders were quietly sent in Hindi
         late = max(0, (date.today() - d['date'].date()).days)
         tone = j.get('tone') if j.get('tone') in ('gentle', 'firm', 'final') else (_tone(late) if st['controls']['smartTone'] else 'gentle')  # Sage sends the tone the owner chose
         msg = {'id': _id('m'), 'from': 'me', 'kind': 'reminder', 'at': _iso(datetime.now()), 'amount': d['amount'], 'invoice': d['id'], 'number': d['inv']}

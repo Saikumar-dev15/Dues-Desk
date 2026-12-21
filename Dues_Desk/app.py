@@ -735,13 +735,15 @@ def turn(j):
 # ---------- Sarvam plumbing ----------
 # Nothing the buyer says is kept: no audio of a simulated buyer reply is written to disk.
 
-def finish(v, lang):
-    """Remember what we are about to say (so /api/tts may speak it) and start synthesising it right now."""
+def finish(v, lang, speak=True):
+    """Remember what we are about to say (so /api/tts may speak it) and, when the page will play it, start synthesising right now.
+    speak=False (voice replies switched off in the page) allows the sentences but does not spend credits on them."""
     lines = list(v.get('say') or [])
     for line in lines:
         SPOKEN[(lang, tts_text(line, lang))] = 1
         SPOKEN.move_to_end((lang, tts_text(line, lang)))
-        sarvam.prefetch(line, lang)
+        if speak:
+            sarvam.prefetch(line, lang)
     if v.get('reminder'):  # allowed to be spoken, but only synthesised when the Play button is tapped (saves credits)
         SPOKEN[(lang, tts_text(v['reminder']['text'], lang))] = 1
     while len(SPOKEN) > 3000:
@@ -793,16 +795,16 @@ async def understand(lang, text):
 @app.post('/api/start')
 async def api_start(j: dict):
     j['lang'] = lang_ok(j.get('lang'))
-    return finish(start(j['sid'], j['lang']), j['lang'])
+    return finish(start(j['sid'], j['lang']), j['lang'], j.get('speak', True) is not False)
 
 @app.post('/api/turn')
 async def api_turn(j: dict):
     j['lang'] = lang_ok(j.get('lang'))
     j['text'] = await understand(j['lang'], j.get('text'))
-    return finish(turn(j), j['lang'])
+    return finish(turn(j), j['lang'], j.get('speak', True) is not False)
 
 @app.post('/api/voice')
-async def api_voice(sid: str = Form(...), lang: str = Form('hi'), file: UploadFile = File(...)):
+async def api_voice(sid: str = Form(...), lang: str = Form('hi'), speak: str = Form('1'), file: UploadFile = File(...)):
     """One round trip per spoken turn: audio in -> Sarvam speech-to-text -> conversation engine -> reply out."""
     lang = lang_ok(lang)
     if not sarvam.enabled:
@@ -823,7 +825,7 @@ async def api_voice(sid: str = Form(...), lang: str = Form('hi'), file: UploadFi
     v.update(heard=heard, ms=stt_ms)
     if err is not None:
         v['warn'] = 'invalid_key' if err.status in (401, 403) else 'stt_failed'
-    return finish(v, lang)
+    return finish(v, lang, speak != '0')
 
 @app.get('/api/tts')
 async def api_tts(text: str, lang: str = 'hi'):
@@ -837,7 +839,7 @@ async def api_tts(text: str, lang: str = 'hi'):
         audio = await sarvam.speak(text, lang)
     except SarvamError as e:
         log.warning('text-to-speech failed: %s', e)
-        return JSONResponse({'error': 'tts_failed'}, status_code=502)
+        return JSONResponse({'error': 'tts_failed', 'status': e.status, 'message': e.message[:160]}, status_code=502)  # the page shows the code, so a failure is no longer silent
     return Response(audio, media_type=sarvam.mime, headers={'Cache-Control': 'private, max-age=86400'})
 
 # ---------- pages ----------

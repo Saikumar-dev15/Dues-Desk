@@ -20,6 +20,16 @@ const TXT = {
     add: 'ಹೊಸ ಬಾಕಿ ಸೇರಿಸಿ', remind: 'ಮೊದಲು ಯಾರಿಗೆ ರಿಮೈಂಡರ್ ಕಳುಹಿಸಬೇಕು?', all: 'ನನ್ನ ಎಲ್ಲಾ ಬಾಕಿಗಳನ್ನು ತೋರಿಸು', show: '{b} ಅವರನ್ನು ತೋರಿಸು', open: `${NAME} ತೆರೆಯಿರಿ`, close: 'ಮುಚ್ಚಿ', fresh: 'ಹೊಸ ಚಾಟ್', sound: 'ಧ್ವನಿ ಉತ್ತರಗಳು', mic: 'ಮಾತನಾಡಿ', send: 'ಕಳುಹಿಸಿ', play: 'ಕೇಳಿ', sim: 'ಖರೀದಿದಾರರ ಉತ್ತರ ಅನುಕರಿಸಿ', sent: 'ಕಳುಹಿಸಲಾಗಿದೆ', demo: 'ಡೆಮೊ: ಇನ್ನೂ ಖರೀದಿದಾರರ ಫೋನ್‌ಗೆ ಏನೂ ಹೋಗುವುದಿಲ್ಲ.', entry: 'ಹೊಸ ನಮೂದು',
     f: ['ಖರೀದಿದಾರ', 'ಮೊತ್ತ', 'ಯಾವುದಕ್ಕೆ', 'ಭರವಸೆ'], denied: 'ಮೈಕ್ರೋಫೋನ್‌ಗೆ ಅನುಮತಿ ನೀಡಿ, ಮತ್ತೆ ಒತ್ತಿ. ಟೈಪ್ ಕೂಡ ಮಾಡಬಹುದು.', nomic: 'ಈ ಬ್ರೌಸರ್‌ನಲ್ಲಿ ಧ್ವನಿ ಕೆಲಸ ಮಾಡುವುದಿಲ್ಲ. ದಯವಿಟ್ಟು ಟೈಪ್ ಮಾಡಿ.', fail: 'ಸರ್ವರ್ ತಲುಪಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.', stt: 'ಈಗ Sarvam ಧ್ವನಿ ಬಳಸಲಾಗಲಿಲ್ಲ. ಮೈಕ್ ಮತ್ತೆ ಒತ್ತಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.', sarvam: 'Sarvam ಧ್ವನಿ', browser: 'ಬ್ರೌಸರ್ ಧ್ವನಿ' },
 };
+const TTSFAIL = {   // shown once when Sarvam's voice cannot be used and the browser voice takes over ({c} = the error code)
+  en: 'Sarvam voice did not answer (code {c}), so I am using your browser’s voice.',
+  hi: 'Sarvam आवाज़ नहीं मिली (कोड {c}), इसलिए ब्राउज़र की आवाज़ इस्तेमाल कर रहा हूँ।',
+  te: 'Sarvam వాయిస్ స్పందించలేదు (కోడ్ {c}), అందుకే బ్రౌజర్ వాయిస్ వాడుతున్నాను.',
+  ta: 'Sarvam குரல் பதிலளிக்கவில்லை (குறியீடு {c}), அதனால் உலாவியின் குரலைப் பயன்படுத்துகிறேன்.',
+  kn: 'Sarvam ಧ್ವನಿ ಪ್ರತಿಕ್ರಿಯಿಸಲಿಲ್ಲ (ಕೋಡ್ {c}), ಆದ್ದರಿಂದ ಬ್ರೌಸರ್ ಧ್ವನಿ ಬಳಸುತ್ತಿದ್ದೇನೆ.' };
+const MUTED = {     // shown once when voice replies are switched off
+  en: 'Voice replies are off. Tap the speaker at the top to hear me.', hi: 'आवाज़ में जवाब बंद है। सुनने के लिए ऊपर स्पीकर दबाएँ।',
+  te: 'వాయిస్ సమాధానాలు ఆఫ్‌లో ఉన్నాయి. వినడానికి పైన ఉన్న స్పీకర్ నొక్కండి.', ta: 'குரல் பதில்கள் அணைக்கப்பட்டுள்ளன. கேட்க மேலே உள்ள ஸ்பீக்கரை அழுத்துங்கள்.',
+  kn: 'ಧ್ವನಿ ಉತ್ತರಗಳು ಆಫ್ ಆಗಿವೆ. ಕೇಳಲು ಮೇಲಿನ ಸ್ಪೀಕರ್ ಒತ್ತಿ.' };
 const U = () => TXT[I18N.lang] || TXT.en;
 const orb = (cls = '') => `<span class="sg-orb ${cls}" aria-hidden="true"><i></i><i></i></span>`;
 const SPK = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4zM16.5 8.5a5 5 0 0 1 0 7"/></svg>';
@@ -38,7 +48,8 @@ const dock = $('#sageDock'); dock.innerHTML = orb();
 
 let engine = 'browser', token = 0, busy = false, live = false, voice = false, last = {}, step = '';
 let sound = store.get('dd_sage_sound') !== '0';
-const ready = fetch('/api/config').then((r) => r.json()).then((c) => { engine = c.sarvam ? 'sarvam' : 'browser'; state('idle'); }).catch(() => {});
+const refreshEngine = () => fetch('/api/config').then((r) => r.json()).then((c) => { engine = c.sarvam ? 'sarvam' : 'browser'; state(panel.dataset.state || 'idle'); }).catch(() => {});
+let ready = refreshEngine(), ttsNoted = false, mutedNoted = false;
 
 function state(s) { panel.dataset.state = s; $('#sgStatus').textContent = s === 'idle' ? U()[engine] : U()[s]; }
 V.setup($('#sgMic'), state);
@@ -52,7 +63,7 @@ function hello() {
 }
 function labels() {
   const T = U(); V.sync(I18N.lang);
-  $('#sgText').placeholder = T.ph; $('#sgLang').textContent = I18N.meta(I18N.next()).tag;   // shows the language a tap will switch to
+  $('#sgText').placeholder = T.ph; $('#sgLang').textContent = I18N.meta(I18N.next()).tag; $('#sgLang').hidden = I18N.allowed().length < 2;   // shows the language a tap will switch to
   for (const [id, k] of [['#sgSound', 'sound'], ['#sgReset', 'fresh'], ['#sgClose', 'close'], ['#sgMic', 'mic'], ['.sg-send', 'send']]) { $(id).setAttribute('aria-label', T[k]); $(id).title = T[k]; }
   $('#sgSound').setAttribute('aria-pressed', sound); dock.setAttribute('aria-label', T.open); fab.setAttribute('aria-label', T.open);
   hello(); state(panel.dataset.state);
@@ -74,12 +85,12 @@ function drawLive(r) {
 function halt(keepMic) { token++; V.stop(); if (!keepMic) { V.Mic.close(); voice = false; } state('idle'); }
 
 async function post(path, body = {}) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, lang: I18N.lang, ...body }) });
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sid, lang: I18N.lang, speak: sound, ...body }) });
   if (!r.ok) throw new Error(r.status);
   return r.json();
 }
 async function postAudio(blob) {
-  const fd = new FormData(); fd.append('sid', sid); fd.append('lang', I18N.lang); fd.append('file', blob, 'speech.wav');
+  const fd = new FormData(); fd.append('sid', sid); fd.append('lang', I18N.lang); fd.append('speak', sound ? '1' : '0'); fd.append('file', blob, 'speech.wav');
   const r = await fetch('/api/voice', { method: 'POST', body: fd });
   if (!r.ok) { engine = 'browser'; throw new Error('stt'); }
   return r.json();
@@ -87,12 +98,17 @@ async function postAudio(blob) {
 
 async function speak(lines, my, slow) {
   V.sync(I18N.lang, lines.join(' '));
-  const jobs = engine === 'sarvam' ? lines.map(V.fetchAudio) : [];
+  const jobs = engine === 'sarvam' ? lines.map((l) => V.fetchAudio(l)) : [];
   for (const [i, line] of lines.entries()) {
     if (my !== token) return;
     state('speaking');
     const url = jobs[i] && await jobs[i]; if (my !== token) return;
-    if (url) await V.playUrl(url, slow ? 0.85 : 1); else await V.speakBrowser(line, slow ? 0.7 : 1);
+    if (url) { await V.playUrl(url, slow ? 0.85 : 1); continue; }
+    if (engine === 'sarvam') {   // Sarvam was meant to speak but could not: say so once, re-check it, and use the browser voice for this line
+      if (!ttsNoted) { ttsNoted = true; const c = V.lastError ? V.lastError.status : '?'; say('note', (TTSFAIL[I18N.lang] || TTSFAIL.en).replace('{c}', c)); }
+      refreshEngine();
+    }
+    await V.speakBrowser(line, slow ? 0.7 : 1);
   }
 }
 
@@ -125,7 +141,8 @@ async function show(res, my) {
   if (res.step === 'ask_rem' || res.who) { document.dispatchEvent(new Event('dd:changed')); Shell.refreshBell(); }
   if (my !== token) return;
   if (res.send) sendReminder(res.send);   // the owner said yes: send it (not awaited, so the voice goes on)
-  if (voice && sound) await speak(res.say || [], my, res.slow);
+  if (sound) await speak(res.say || [], my, res.slow);   // typed, tapped or spoken: the reply is heard whenever voice replies are on
+  else if (!mutedNoted && (res.say || []).length) { mutedNoted = true; say('note', MUTED[I18N.lang] || MUTED.en); }
   if (my !== token) return;
   if (res.step === 'ask_phone') { voice = false; $('#sgText').focus({ preventScroll: true }); }   // a phone number is typed, never spoken
   if (!voice || !live) { halt(); return; }
@@ -163,6 +180,7 @@ const root = document.documentElement, small = matchMedia('(max-width: 1099px)')
 const isOpen = () => root.classList.contains('sage-open');
 function open() {
   endIntro(); if (isOpen()) return;
+  ready = refreshEngine();
   root.classList.add('sage-open'); panel.inert = false; fab.hidden = true; labels(); fit();
   if (small.matches) history.pushState({ sage: 1 }, '');
   $('#sgClose').focus({ preventScroll: true });
@@ -185,17 +203,17 @@ $('#sgMic').onclick = () => {
   if (step === 'ask_phone' && !voice) { say('note', U().typeNumber || TXT.en.typeNumber); return; }
   if (voice) halt(); else startVoice(null);
 };
-$('#sgForm').onsubmit = (e) => { e.preventDefault(); const t = $('#sgText').value.trim(); if (!t || busy) return; $('#sgText').value = ''; halt(); turn({ text: t }); };
+$('#sgForm').onsubmit = (e) => { e.preventDefault(); const t = $('#sgText').value.trim(); if (!t || busy) return; $('#sgText').value = ''; halt(); V.unlockAudio(); turn({ text: t }); };
 $('#sgSound').onclick = () => { sound = !sound; store.set('dd_sage_sound', sound ? '1' : '0'); $('#sgSound').setAttribute('aria-pressed', sound); if (!sound && panel.dataset.state === 'speaking') halt(); };
 $('#sgReset').onclick = async () => {
   if (busy) return; halt(); $('#sgLog').innerHTML = $('#sgLive').innerHTML = ''; $('#sgHello').hidden = false; last = {}; live = false;
   try { await post('/api/turn', { text: 'Start over' }); /* the server understands this in every language */ } catch { /* next message reports it */ }
 };
-$('#sgLang').onclick = () => $('#' + I18N.next()).click();   // hi -> en -> te -> ta -> kn -> hi
+$('#sgLang').onclick = () => { const b = $('#' + I18N.next()); if (b) b.click(); };   // next language among the ones this person picked
 new MutationObserver(() => { halt(); live = false; $('#sgLive').innerHTML = ''; labels(); }).observe(root, { attributeFilter: ['lang'] });
 panel.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-say], [data-act]'); if (!b || busy) return;
-  if (b.dataset.say) { const x = { text: b.dataset.say }; turn(x); return; }
+  if (b.dataset.say) { const x = { text: b.dataset.say }; V.unlockAudio(); turn(x); return; }
   V.unlockAudio(); halt();
   const my = token;
   if (b.dataset.act === 'play') { await speak([last.reminder.text], my); if (my === token) state('idle'); return; }

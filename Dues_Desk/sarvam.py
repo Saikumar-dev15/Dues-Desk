@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import time
 from collections import OrderedDict
 from pathlib import Path
 
@@ -58,7 +59,7 @@ class Sarvam:
         self.stt_mode = {'hi': _env('SARVAM_STT_MODE_HI', 'codemix'), 'en': _env('SARVAM_STT_MODE_EN', 'transcribe'),
                          **{l: _env(f'SARVAM_STT_MODE_{l.upper()}', 'translate') for l in SOUTH}}  # speak Telugu/Tamil/Kannada -> English text for the parser
         self.translate_model = _env('SARVAM_TRANSLATE_MODEL', 'sarvam-translate:v1')
-        self.disabled_reason = None if self.key else 'no_key'
+        self._auth_fail_until = 0.0  # after a 401/403 Sarvam is paused for AUTH_PAUSE seconds, then tried again (one bad answer must not silence voice until a restart)
         self.cache_dir = Path(cache_dir)
         self.mem = OrderedDict()
         self.mem_max = 400
@@ -66,7 +67,16 @@ class Sarvam:
         self.client = None
         self.sem = None
 
+    AUTH_PAUSE = 60
+    TTS_TIMEOUT = httpx.Timeout(8.0, connect=4.0)  # a spoken reply that takes longer than this is not worth waiting for
+
     # ---------- lifecycle ----------
+    @property
+    def disabled_reason(self):
+        if not self.key:
+            return 'no_key'
+        return 'invalid_key' if time.monotonic() < self._auth_fail_until else None
+
     @property
     def enabled(self):
         return self.disabled_reason is None
@@ -81,6 +91,15 @@ class Sarvam:
             timeout=httpx.Timeout(20.0, connect=6.0),
             limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=60),
         )
+        if self.key and self.base.startswith('https'):
+            asyncio.ensure_future(self._warm())
+
+    async def _warm(self):
+        """Open the HTTPS connection now (costs no credits): the first spoken reply then skips the ~0.2-0.4 s TLS handshake."""
+        try:
+            await self.client.get('/', timeout=httpx.Timeout(4.0))
+        except Exception:  # noqa: BLE001  (best effort only)
+            pass
 
     async def close(self):
         if self.client is not None:
@@ -88,8 +107,10 @@ class Sarvam:
             self.client = None
 
     # ---------- low-level request with a polite retry ----------
-    async def _post(self, path, retries=1, **kw):
+    async def _post(self, path, retries=1, timeout=None, **kw):
         last = None
+        if timeout is not None:
+            kw['timeout'] = timeout
         for attempt in range(retries + 1):
             try:
                 r = await self.client.post(path, **kw)
@@ -97,6 +118,7 @@ class Sarvam:
                 last = SarvamError(0, f'network: {type(e).__name__}')
             else:
                 if r.status_code == 200:
+                    self._auth_fail_until = 0.0
                     return r
                 try:
                     detail = r.json()
@@ -105,8 +127,9 @@ class Sarvam:
                     detail = r.text[:200]
                 last = SarvamError(r.status_code, str(detail)[:300])
                 if r.status_code in (401, 403):
-                    self.disabled_reason = 'invalid_key'
-                    log.error('Sarvam rejected the API key (HTTP %s). Voice falls back to the browser.', r.status_code)
+                    self._auth_fail_until = time.monotonic() + self.AUTH_PAUSE
+                    log.error('Sarvam answered HTTP %s: %s. Check SARVAM_API_KEY and your credits. Browser voice is used for %ss, then Sarvam is tried again.',
+                              r.status_code, last.message, self.AUTH_PAUSE)
                     raise last
                 if r.status_code not in (429, 500, 502, 503, 504):
                     raise last
@@ -184,13 +207,13 @@ class Sarvam:
                 'output_audio_codec': self.codec, 'enable_preprocessing': True}
         async with self.sem:
             try:
-                r = await self._post('/text-to-speech', json=body)
+                r = await self._post('/text-to-speech', json=body, timeout=self.TTS_TIMEOUT)
             except SarvamError as e:
                 if e.status == 400 and self.codec != 'wav':
                     log.warning('TTS rejected %s (%s); switching to wav', self.codec, e.message)
                     self.codec = 'wav'
                     body.pop('output_audio_codec')
-                    r = await self._post('/text-to-speech', json=body)
+                    r = await self._post('/text-to-speech', json=body, timeout=self.TTS_TIMEOUT)
                     key = self._key(text, lang)
                 else:
                     raise

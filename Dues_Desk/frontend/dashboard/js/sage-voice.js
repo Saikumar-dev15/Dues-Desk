@@ -13,11 +13,17 @@ function unlockAudio() {  // phones only allow sound after a tap, so play a sile
   if (audioUnlocked) return; audioUnlocked = true; player.src = SILENT_WAV; player.play().catch(() => {});
 }
 const audioCache = new Map();  // "lang|text" -> Promise<blob URL | null>
+let lastError = null;         // why the last Sarvam voice request failed ({status, error, message}), so the page can say so instead of staying silent
 function fetchAudio(text) {
   const k = lang + '|' + text;
   if (audioCache.has(k)) return audioCache.get(k);
-  const p = fetch('/api/tts?' + new URLSearchParams({ text, lang })).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-    .then((b) => URL.createObjectURL(b)).catch(() => { audioCache.delete(k); return null; });
+  const signal = window.AbortSignal && AbortSignal.timeout ? AbortSignal.timeout(10000) : undefined;   // a voice that takes >10 s is not worth waiting for: the browser voice takes over
+  const p = fetch('/api/tts?' + new URLSearchParams({ text, lang }), { signal })
+    .then(async (r) => {
+      if (!r.ok) { let j = {}; try { j = await r.json(); } catch { /* not JSON */ } lastError = { status: j.status || r.status, error: j.error || '', message: j.message || '' }; throw new Error(r.status); }
+      lastError = null; return r.blob();
+    })
+    .then((b) => URL.createObjectURL(b)).catch((e) => { if (!lastError) lastError = { status: e && e.name === 'TimeoutError' ? 'timeout' : 'network', error: '', message: '' }; audioCache.delete(k); return null; });
   audioCache.set(k, p);
   if (audioCache.size > 80) { const old = audioCache.keys().next().value; audioCache.get(old).then((u) => u && URL.revokeObjectURL(u)); audioCache.delete(old); }
   return p;
@@ -137,7 +143,7 @@ function capture(endMs, startMs) {
   });
 }
 // How long to wait after you stop talking: short for yes/no, longer for a whole sentence with natural pauses.
-const endFor = (step) => (['confirm', 'ask_rem', 'ask_send', 'ask_tone'].includes(step) ? 600 : step === 'greet' ? 1200 : 950);
+const endFor = (step) => (['confirm', 'ask_rem', 'ask_send', 'ask_tone'].includes(step) ? 450 : step === 'greet' ? 900 : 700);   // ms of quiet = you are done; was 600 / 1200 / 950, so every turn answers ~0.3 s sooner
 
 async function hearSarvam(res) {
   setStatus('listening'); startLevel();
@@ -181,7 +187,7 @@ async function hearBrowser(minWords) {
 
 
 return {
-  Mic, hasSR: !!SR, unlockAudio, fetchAudio, playUrl, speakBrowser, hearSarvam, hearBrowser,
+  Mic, hasSR: !!SR, unlockAudio, fetchAudio, get lastError() { return lastError; }, playUrl, speakBrowser, hearSarvam, hearBrowser,
   setup(el, fn) { orbEl = el; onState = fn; },
   sync(l, said) { lang = l; if (said !== undefined) lastSpoken = said; },
   stop() { stopAudio(); if (synth) synth.cancel(); try { rec && rec.abort(); } catch {} if (capture.cancel) capture.cancel(); if (clickResolve) clickResolve({ event: 'aborted' }); clickResolve = null; },

@@ -91,18 +91,28 @@
   const packUrl = (c) => (document.currentScript && document.currentScript.src ? document.currentScript.src.replace(/i18n\.js(\?.*)?$/, '') : '/static/dashboard/js/') + 'i18n-' + c + '.js';
   const PACK_URL = {};
   for (const c of PACKS) PACK_URL[c] = packUrl(c);
+  // "Is the full pack in the page?" Do NOT test for "has any words": auth.js adds two login sentences to every language, so a language
+  // looked loaded when it was not and the page stayed English. Every real pack has nav_overview.
+  const hasPack = (c) => !PACKS.includes(c) || DICT[c].nav_overview !== undefined;
+  function loadPack(c, done) {
+    const el = document.createElement('script');
+    el.src = PACK_URL[c];
+    el.onload = () => { if (done) done(); };
+    el.onerror = () => { try { sessionStorage.removeItem('dd_pack_' + c); } catch (e) { /* ignore */ } };
+    document.head.appendChild(el);
+  }
   function ensurePack(c) {
     try { document.cookie = 'dd_lang=' + c + '; path=/; max-age=31536000; SameSite=Lax'; } catch (e) { /* cookies blocked */ }
     if (!PACKS.includes(c)) return;
-    if (Object.keys(DICT[c]).length > 0) { try { sessionStorage.removeItem('dd_pack_' + c); } catch (e) { /* ignore */ } return; }   // already in the page
+    if (hasPack(c)) { try { sessionStorage.removeItem('dd_pack_' + c); } catch (e) { /* ignore */ } return; }   // already in the page
     let tried = false;
     try { tried = !!sessionStorage.getItem('dd_pack_' + c); sessionStorage.setItem('dd_pack_' + c, '1'); } catch (e) { /* ignore */ }
     if (tried) return;                                                          // reloaded once already: never loop, English fills the gaps
-    const el = document.createElement('script');
-    el.src = PACK_URL[c];
-    el.onload = () => location.reload();
-    el.onerror = () => { try { sessionStorage.removeItem('dd_pack_' + c); } catch (e) { /* ignore */ } };
-    document.head.appendChild(el);
+    loadPack(c, () => location.reload());
+  }
+  // The person's other chosen language is fetched quietly in the background, so switching to it later is instant (no reload).
+  function preloadPacks() {
+    for (const c of allowed()) if (PACKS.includes(c) && !hasPack(c)) loadPack(c);
   }
 
   let lang = 'hi';
@@ -141,10 +151,11 @@
     t, add, LANGS, codes: CODES, meta, switcher, allowed,
     get lang() { return lang; }, set lang(v) { setLang(v); },
     get locale() { return meta(lang).locale; },
-    next() { return CODES[(CODES.indexOf(lang) + 1) % CODES.length]; },
+    next() { const a = CODES.filter((c) => allowed().includes(c)); return a.length < 2 ? lang : a[(a.indexOf(lang) + 1) % a.length]; },   // cycles only through the languages this person picked
     onChange(fn) { listeners.push(fn); },
     has(c) { return CODES.includes(c); },
     dict(c) { return DICT[c]; },   // dev helper (tools/i18n_check.py)
     missing(c) { return Object.keys(DICT.en).filter((k) => !(k in DICT[c])); },   // dev helper: I18N.missing('te') in the console
   };
+  if (typeof addEventListener === 'function') addEventListener('load', () => setTimeout(preloadPacks, 400));
 })();
