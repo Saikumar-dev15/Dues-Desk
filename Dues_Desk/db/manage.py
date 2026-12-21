@@ -1,7 +1,8 @@
 """python -m db.manage init     create the tables
 python -m db.manage schema   print the PostgreSQL schema (same as db/schema.sql)
 python -m db.manage check    test the connection and show row counts
-python -m db.manage cleanup  delete expired OTPs / sessions (run daily from a cron job)"""
+python -m db.manage cleanup  delete expired OTPs / sessions (run daily from a cron job)
+python -m db.manage users    which database is in use and the accounts in it (mobile number masked)"""
 import asyncio
 import sys
 from datetime import datetime, timedelta
@@ -44,6 +45,16 @@ async def main(cmd):
             except otp_store.OtpUnavailable as e:
                 print('redis (one-time codes) DOWN:', e)
             await otp_store.close()
+    elif cmd == 'users':
+        print('database in use:', engine.describe())
+        await engine.init_db()   # a brand-new empty database has no tables yet: create them so the answer is '0 account(s)', not an error
+        async with engine.session() as db:
+            rows = (await db.execute(select(User).order_by(User.created_at))).scalars().all()
+        print(len(rows), 'account(s)')
+        for u in rows:
+            print(f'  {u.username or "-":<22} {"+91 •••••" + (u.phone or "")[-4:]:<16} {"password" if u.password_hash else "no password (code / Google sign-in only)":<12} created {u.created_at:%Y-%m-%d %H:%M}')
+        for f, k in engine.stray_databases():
+            print(f'\nANOTHER database with {k} account(s): {f}\n  (if your account is missing above, it is in that file: stop the app and copy it over the one in use)')
     elif cmd == 'cleanup':
         now = datetime.utcnow()
         async with engine.session() as db:

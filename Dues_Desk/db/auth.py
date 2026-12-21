@@ -28,6 +28,7 @@ import logging
 import os
 import re
 import secrets
+import unicodedata
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -96,9 +97,22 @@ def check_config():
                   'beat the attempt and SMS limits. Set REDIS_URL.')
 
 
+_INVISIBLE = dict.fromkeys(map(ord, '\u200b\u200c\u200d\u2060\ufeff\u00ad'), None)
+
+
+def clean_text(raw):
+    """What a phone keyboard really typed -> plain text: full-width letters become normal ones, invisible characters and odd spaces go."""
+    return unicodedata.normalize('NFKC', str(raw or '')).translate(_INVISIBLE).strip()
+
+
+def ascii_digits(s):
+    """Digits typed on a Hindi / Telugu / Tamil / Kannada keyboard (१२३, ౧౨౩, ௧௨௩, ೧೨೩) -> 0-9."""
+    return ''.join(str(unicodedata.decimal(c)) if c.isdecimal() else c for c in s)
+
+
 def normalize_phone(raw):
-    """'98765 43210', '+91 98765-43210', '09876543210' -> '+919876543210'. None if it is not an Indian-style mobile number."""
-    p = re.sub(r'[\s\-().]', '', str(raw or ''))
+    """'98765 43210', '+91 98765-43210', '09876543210', '९८७६५ ४३२१०' -> '+919876543210'. None if it is not an Indian-style mobile number."""
+    p = re.sub(r'[\s\-().]', '', ascii_digits(clean_text(raw)))
     if p.startswith('+'):
         return p if re.fullmatch(r'\+[1-9]\d{7,14}', p) else None
     if p.startswith('00'):
@@ -112,7 +126,7 @@ def normalize_phone(raw):
 
 
 def normalize_username(raw):
-    u = str(raw or '').strip().lower()
+    u = clean_text(raw).lower()
     return u if USERNAME.fullmatch(u) else None
 
 
@@ -133,6 +147,30 @@ def check_password(pw, stored):
         return hmac.compare_digest(got.hex(), want)
     except (ValueError, AttributeError):
         return False
+
+
+def new_password(raw):
+    """A password being CREATED (sign-up, reset): spaces or invisible characters a phone keyboard added at the ends are dropped, so the same
+    password typed on a laptop later matches. (Sign-in still tries exactly what was typed first, so older passwords keep working.)"""
+    return str(raw or '').translate(_INVISIBLE).strip()
+
+
+def password_candidates(pw):
+    """The password as typed, then what a phone keyboard may have changed without the person noticing (a space added after the word,
+    full-width characters). The exact text is always tried first, so a password that really has such characters still works."""
+    pw = str(pw or '')
+    out = [pw]
+    for alt in (pw.strip(), unicodedata.normalize('NFKC', pw).translate(_INVISIBLE).strip()):
+        if alt and alt not in out:
+            out.append(alt)
+    return out
+
+
+async def password_ok(pw, stored):
+    for cand in password_candidates(pw):
+        if await asyncio.to_thread(check_password, cand, stored):
+            return True
+    return False
 
 
 def _hash_code(phone, code, purpose):
@@ -162,8 +200,8 @@ def user_json(u: User):
 
 
 async def find_user(db, identifier):
-    """The account for a username or a mobile number (the sign-in box takes either)."""
-    ident = str(identifier or '').strip()
+    """The account for a username or a mobile number (the sign-in box takes either, in any of the usual ways of typing it)."""
+    ident = clean_text(identifier).lstrip('@')
     if re.search(r'[a-zA-Z]', ident):
         return (await db.execute(select(User).where(User.username == ident.lower()))).scalar_one_or_none()
     phone = normalize_phone(ident)
@@ -357,7 +395,7 @@ async def signup(request: Request, j: dict):
     username = normalize_username(j.get('username'))
     if not username:
         raise Refuse('bad_username')
-    password = str(j.get('password') or '')
+    password = new_password(j.get('password'))
     if not 8 <= len(password) <= 72:
         raise Refuse('weak_password')
     if j.get('agree') is not True:
@@ -418,7 +456,7 @@ async def signin(request: Request, j: dict):
             AuditLog.user_id == user.id, AuditLog.action == 'login_failed', AuditLog.created_at > now - timedelta(minutes=15)))
         if failed >= MAX_BAD_PASSWORDS:
             raise Refuse('too_many_attempts', 429, canUseOtp=True)
-        if not await asyncio.to_thread(check_password, password, user.password_hash):
+        if not await password_ok(password, user.password_hash):
             db.add(AuditLog(user_id=user.id, action='login_failed', ip=client_ip(request)))
             await db.commit()
             raise Refuse('wrong_password', 401, canUseOtp=True, attemptsLeft=max(0, MAX_BAD_PASSWORDS - failed - 1))
@@ -449,7 +487,7 @@ async def password_forgot(request: Request, j: dict):
 
 @router.post('/password/reset')
 async def password_reset(request: Request, j: dict):
-    password = str(j.get('password') or '')
+    password = new_password(j.get('password'))
     if not 8 <= len(password) <= 72:
         raise Refuse('weak_password')
     now = datetime.utcnow()

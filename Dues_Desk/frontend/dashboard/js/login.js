@@ -29,6 +29,12 @@
     pick_one_or_two: 's_e_pick',
   };
 
+  // Phone keyboards capitalise the first letter, 'correct' words and add a space after them. Switch that off for every password box (also while the
+  // eye shows the password as text) and for the username / number box.
+  document.querySelectorAll('input[type="password"], #ident, input[autocomplete="username"]').forEach((i) => {
+    i.setAttribute('autocapitalize', 'off'); i.setAttribute('autocorrect', 'off'); i.setAttribute('spellcheck', 'false');
+  });
+
   // ---------- messages (kept so a language change can redraw them) ----------
   const errs = {};
   function showErr(p, key, params) {
@@ -38,7 +44,7 @@
   }
   function fail(p, status, j) {
     const key = status === 429 ? 'login_e_many' : (ERR[j.error] || 'login_e_server');
-    showErr(p, key, { n: j.attemptsLeft ?? 0 });
+    showErr(p, key, { n: j.attemptsLeft ?? 0, host: location.host });   // host: the message says WHICH server answered
   }
   async function call(p, path, body) {
     try {

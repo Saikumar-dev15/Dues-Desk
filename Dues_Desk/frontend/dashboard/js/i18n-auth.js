@@ -38,7 +38,7 @@ I18N.add({
     au_e_pw: "The password must be at least 8 characters.", au_e_agree: "Tick the box to agree to the terms.",
     au_e_disabled: "This account is switched off. Please contact Dues Desk.",
     au_e_no_phone: "This account has no mobile number, so a code cannot be sent to it.",
-    au_e_bad: "Wrong username or password.", au_e_wrong_pw: "Wrong password. {n} tries left.",
+    au_e_bad: "No account with this username / number and password on this server ({host}). An account made on another device or at another web address is not here.", au_e_wrong_pw: "Wrong password. {n} tries left.",
     au_e_reset_expired: "That step has expired. Please ask for a new code.",
     au_social_off: "Google and Facebook sign-in is not set up yet. Please use your mobile number for now.",
     au_social_failed: "Sign-in with that account did not work. Please try again."
@@ -80,9 +80,16 @@ I18N.add({
     au_e_pw: "पासवर्ड कम से कम 8 अक्षर का हो।", au_e_agree: "शर्तों से सहमति के लिए बॉक्स पर टिक करें।",
     au_e_disabled: "यह खाता बंद है। Dues Desk से संपर्क करें।",
     au_e_no_phone: "इस खाते में मोबाइल नंबर नहीं है, इसलिए कोड नहीं भेजा जा सकता।",
-    au_e_bad: "यूज़रनेम या पासवर्ड गलत है।", au_e_wrong_pw: "पासवर्ड गलत है। {n} कोशिशें बाकी हैं।",
+    au_e_bad: "इस सर्वर ({host}) पर इस यूज़रनेम / नंबर और पासवर्ड वाला खाता नहीं मिला। किसी दूसरे डिवाइस या दूसरे वेब पते पर बना खाता यहाँ नहीं होगा।", au_e_wrong_pw: "पासवर्ड गलत है। {n} कोशिशें बाकी हैं।",
     au_e_reset_expired: "यह समय खत्म हो गया। नया कोड मँगवाएँ।",
     au_social_off: "Google / Facebook से साइन इन अभी सेट नहीं है। फ़िलहाल मोबाइल नंबर से साइन इन करें।",
     au_social_failed: "उस खाते से साइन इन नहीं हो पाया। दोबारा कोशिश करें।"
   }
+});
+
+// the same message for the three South Indian languages (the other sign-in texts of those languages still come from English)
+I18N.add({
+  te: { au_e_bad: "ఈ సర్వర్‌లో ({host}) ఈ యూజర్‌నేమ్ / నంబర్, పాస్‌వర్డ్‌తో ఖాతా లేదు. మరొక పరికరంలో లేదా మరొక వెబ్ చిరునామాలో సృష్టించిన ఖాతా ఇక్కడ ఉండదు." },
+  ta: { au_e_bad: "இந்த சர்வரில் ({host}) இந்தப் பயனர்பெயர் / எண் மற்றும் கடவுச்சொல்லுடன் கணக்கு இல்லை. வேறு சாதனத்தில் அல்லது வேறு இணைய முகவரியில் உருவாக்கிய கணக்கு இங்கே இருக்காது." },
+  kn: { au_e_bad: "ಈ ಸರ್ವರ್‌ನಲ್ಲಿ ({host}) ಈ ಬಳಕೆದಾರ ಹೆಸರು / ಸಂಖ್ಯೆ ಮತ್ತು ಪಾಸ್‌ವರ್ಡ್‌ನ ಖಾತೆ ಇಲ್ಲ. ಬೇರೆ ಸಾಧನದಲ್ಲಿ ಅಥವಾ ಬೇರೆ ವೆಬ್ ವಿಳಾಸದಲ್ಲಿ ರಚಿಸಿದ ಖಾತೆ ಇಲ್ಲಿ ಇರುವುದಿಲ್ಲ." }
 });

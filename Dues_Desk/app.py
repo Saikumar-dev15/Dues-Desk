@@ -759,6 +759,7 @@ def keyterms(s):  # names and words the speech model should listen for
 async def lifespan(_):
     dbauth.check_config()
     await dbengine.init_db()  # creates missing tables; the database is PostgreSQL when DATABASE_URL is set
+    await dbengine.startup_report()  # which database, how many accounts, and a warning if another dues_desk.db with accounts exists
     await dbotp.start()  # one-time codes live in Redis when REDIS_URL is set (never raises: a Redis outage must not stop the app)
     await sarvam.start()
     if sarvam.enabled:  # no start-up pre-generation any more: voice is made on demand
@@ -978,6 +979,28 @@ class FreshStatic(StaticFiles):
 
 app.mount('/static', FreshStatic(directory=FRONTEND), name='static')  # /static/css/..., /static/js/... map to frontend/css, frontend/js
 
+def _lan_ip():
+    import socket
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('10.255.255.255', 1))  # UDP: nothing is sent, it only asks the OS which network card it would use
+            return s.getsockname()[0]
+    except OSError:
+        return None
+
+
 if __name__ == '__main__':
-    import uvicorn #type: ignore 
-    uvicorn.run(app, host='0.0.0.0' if os.getenv('HOST_ALL') else '127.0.0.1', port=int(os.getenv('PORT', '5000')))
+    import sys
+
+    import uvicorn #type: ignore
+    lan = bool(os.getenv('HOST_ALL')) or '--lan' in sys.argv      # python app.py --lan  ->  reachable from a phone on the same Wi-Fi
+    host, port = ('0.0.0.0' if lan else '127.0.0.1'), int(os.getenv('PORT', '5000'))
+    ip = _lan_ip()
+    print('\n  Dues Desk')
+    print(f'  on this computer : http://127.0.0.1:{port}')
+    if lan and ip:
+        print(f'  on your phone    : http://{ip}:{port}   (phone on the same Wi-Fi; allow Python in the Windows firewall if asked)')
+    elif not lan:
+        print('  on your phone    : not reachable yet. Stop this and run:  python app.py --lan')
+    print('  An account lives in the database of the server it was created on: use the SAME address on every device.\n')
+    uvicorn.run(app, host=host, port=port)
