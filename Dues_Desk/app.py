@@ -878,13 +878,17 @@ async def healthz():
         await dbengine.ping()
     except Exception:
         return JSONResponse({'ok': False}, status_code=503)
+    out = {'ok': True}
+    if dbengine.temporary_disk_host():
+        out['storage'] = 'temporary'   # accounts will be lost at the next restart: DATABASE_URL is not set on this host
     if not dbotp.enabled():
-        return {'ok': True}
+        return out
     try:  # reported, but it does not turn the check red: with Redis down only mobile-code sign-in stops, everything else works
         await dbotp.ping()
-        return {'ok': True, 'redis': 'up'}
+        return {**out, 'redis': 'up'}
     except dbotp.OtpUnavailable:
-        return {'ok': True, 'redis': 'down'}
+        return {**out, 'redis': 'down'}
+
 
 @app.get('/login')  # sign in (password first, mobile code second) and sign up
 def login_page():
