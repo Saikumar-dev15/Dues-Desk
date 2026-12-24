@@ -10,11 +10,13 @@ invents numbers: an empty account shows zeros, a new paid invoice shows up in Ac
   Account  - profile, bank accounts, safety switches, this device, usage limits
   Reports  - billed vs collected over a week / month / year, outstanding by buyer, printable statements
 """
+import base64
 import re
 import uuid
 from datetime import date, datetime, timedelta
 
-from fastapi import Request           #type: ignore 
+from fastapi import File, Form, Request, UploadFile           #type: ignore 
+from fastapi.responses import Response
 from fastapi.responses import JSONResponse      #type: ignore 
 
 import dashboard_extras as dx
@@ -66,7 +68,7 @@ def _collected_month(s):
 
 def _settings_view(s):
     st = dx._settings(s)
-    return {'profile': st['profile'], 'upi': st['upi'], 'banks': [_bank_view(b) for b in st['banks']], 'paused': st['paused'],
+    return {'profile': st['profile'], 'upi': st['upi'], 'qr': (st.get('qr') or {}).get('v', ''), 'banks': [_bank_view(b) for b in st['banks']], 'paused': st['paused'],
             'target': st['target'], 'controls': st['controls'], 'channels': st['channels'], 'safety': st['safety'],
             'live': sorted(LIVE_CHANNELS | ({'whatsapp'} if wa.enabled else set())), 'whatsappMode': wa.mode, 'collectedMonth': _collected_month(s)}
 
@@ -75,9 +77,9 @@ def payments(s):
     """The 'where buyers pay you' block of the dashboard (dashboard.build(payments=...))."""
     st = dx._settings(s)
     primary = next((b for b in st['banks'] if b['primary']), None)
-    upi = {'status': 'active', 'id': st['upi']} if st['upi'] else {'status': 'demo', 'id': 'demo@upi'}
+    upi = {'status': 'active', 'id': st['upi']} if st['upi'] else {'status': 'missing'}
     bank = {'status': 'active', 'id': f"{primary['bank']} ••{primary['number'][-4:]}"} if primary else {'status': 'missing'}
-    qr = {'status': 'missing'}
+    qr = {'status': 'active', 'id': 'PhonePe / UPI'} if st.get('qr') else {'status': 'missing'}
     return {'upi': upi, 'bank': bank, 'qr': qr, 'ready': sum(1 for x in (upi, bank, qr) if x['status'] == 'active')}
 
 
@@ -241,6 +243,9 @@ def _row(i):
 
 
 # ---------- routes ----------
+MAX_QR = 800_000
+
+
 def register(app, get_session):
     def session(sid):
         return get_session(sid) if isinstance(sid, str) and 0 < len(sid) <= 80 else None
@@ -265,6 +270,34 @@ def register(app, get_session):
         if phone is None:
             return _fail('bad_input')
         dx._settings(s)['profile'] = {'name': _clean(j.get('name'), 60), 'shop': _clean(j.get('shop'), 60), 'email': email, 'phone': phone, 'location': _clean(j.get('location'), 60)}
+        return _settings_view(s)
+
+    @app.post('/api/settings/qr')
+    async def settings_qr_upload(sid: str = Form(...), file: UploadFile = File(...)):
+        s = session(sid)
+        if not s:
+            return _fail('bad_sid')
+        data = await file.read(MAX_QR + 1)
+        mime = 'image/png' if data.startswith(b'\x89PNG') else 'image/jpeg' if data.startswith(b'\xff\xd8\xff') else None
+        if not mime or len(data) > MAX_QR:
+            return _fail('bad_file')
+        dx._settings(s)['qr'] = {'mime': mime, 'data': base64.b64encode(data).decode(), 'v': uuid.uuid4().hex[:8]}
+        return _settings_view(s)
+
+    @app.get('/api/settings/qr')
+    def settings_qr(sid: str):
+        s = session(sid)
+        qr = dx._settings(s).get('qr') if s else None
+        if not qr:
+            return _fail('not_found', 404)
+        return Response(base64.b64decode(qr['data']), media_type=qr['mime'], headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store'})
+
+    @app.delete('/api/settings/qr')
+    def settings_qr_remove(sid: str):
+        s = session(sid)
+        if not s:
+            return _fail('bad_sid')
+        dx._settings(s).pop('qr', None)
         return _settings_view(s)
 
     @app.post('/api/settings/payment')

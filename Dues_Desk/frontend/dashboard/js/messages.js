@@ -105,7 +105,7 @@
     const d = new Date(m.at), me = m.from === 'me', w = m.wa || {};
     let inner;
     if (m.kind === 'file') inner = `<a class="file" href="/api/messages/file?sid=${encodeURIComponent(sid)}&id=${encodeURIComponent(m.file.id)}" download="${esc(m.file.name)}"><span class="file-ico">${SVG.file}</span><span><b>${esc(m.file.name)}</b><small>${size(m.file.size)}</small></span></a>`;
-    else inner = `${m.kind === 'reminder' ? `<span class="tag-rem">${I.bell}${t('msg_reminder')}</span>` : ''}${w.quick ? `<span class="tag-quick">${esc(t('wa_quick'))}</span>` : ''}<p>${esc(text(m))}</p>`;
+    else inner = `${m.kind === 'reminder' ? `<span class="tag-rem">${I.bell}${t('msg_reminder')}</span>` : ''}${w.quick ? `<span class="tag-quick">${esc(t('wa_quick'))}</span>` : ''}<p>${esc(text(m))}</p>${m.qr ? Shell.qrImg(m.at) : ''}`;
     const fail = me && w.status === 'failed' ? `<span class="wa-fail">${esc(t('wa_failed_hint', { reason: failReason(w.err) }))}</span>` : '';
     return `<div class="bub ${me ? 'me' : ''}">${inner}${fail}<time>${esc(clock(d))}${ticks(m)}</time></div>`;
   }

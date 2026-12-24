@@ -78,6 +78,8 @@ def install(app, sessions, new_session):
                 s.pop('ws', None)
             else:
                 s['ws'] = ws
+            import dashboard_extras as DX
+            DX.seed_profile(s, user)          # name, shop and mobile typed at sign-up appear on the dashboard
             s['last'] = next((d for d in dues if d.get('id') == last_id), None) if last_id else None  # must be the freshly loaded object
 
             # WhatsApp: apply what buyers sent since this user's last request (the webhook only filed it), and load the sending limits

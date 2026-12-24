@@ -72,5 +72,5 @@ def build(dues, now=None, payments=None):
         'byBuyer': sorted(buyers.values(), key=lambda b: -b['amount']),
         'rows': sorted(rows, key=lambda r: r['date']),  # oldest promise first, like the voice page
         # Where buyers pay you: what you saved on the Manage page (dashboard_more.payments). Without it, only the demo UPI id.
-        'payments': payments or {'upi': {'status': 'demo', 'id': 'demo@upi'}, 'bank': {'status': 'missing'}, 'qr': {'status': 'missing'}, 'ready': 0},
+        'payments': payments or {'upi': {'status': 'missing'}, 'bank': {'status': 'missing'}, 'qr': {'status': 'missing'}, 'ready': 0},
     }

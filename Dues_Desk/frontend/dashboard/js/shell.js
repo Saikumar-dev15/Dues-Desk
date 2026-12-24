@@ -287,5 +287,7 @@
 
   document.addEventListener('click', (e) => { if (e.target.closest('#logoutBtn')) logoutDialog(); });   // works for the dashboard's own rail too
 
-  window.Shell = { t, $, esc, api, inr, inr2, fmt, loc, isoOf, pad, toast, I, av, sid, store, onRender, applyStatic, refreshBell, shop, whenSettings, setSettings, printHtml, downloadCsv, settings: null, setTheme, logoutDialog, railBottom, modal };
+  const qrUrl = (v) => `/api/settings/qr?sid=${encodeURIComponent(sid)}&v=${encodeURIComponent(v)}`;
+  const qrImg = (v) => `<img src="${qrUrl(v)}" alt="UPI scanner" onerror="this.remove()" style="display:block;width:min(220px,100%);height:auto;margin:8px 0;border-radius:8px;background:#fff">`;
+  window.Shell = { qrImg, t, $, esc, api, inr, inr2, fmt, loc, isoOf, pad, toast, I, av, sid, store, onRender, applyStatic, refreshBell, shop, whenSettings, setSettings, printHtml, downloadCsv, settings: null, setTheme, logoutDialog, railBottom, modal };
 })();

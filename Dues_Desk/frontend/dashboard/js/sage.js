@@ -73,8 +73,8 @@ function drawLive(r) {
   const T = U(), d = r.draft, m = r.reminder; let h = '';
   if (d) h += `<section class="sg-card"><b>${T.entry}</b><dl>${[d.buyer, d.amount ? inr(d.amount) : '', d.reason, d.date].map((v, i) => `<dt>${T.f[i]}</dt><dd>${esc(v || '—')}</dd>`).join('')}</dl></section>`;
   if (m) {
-    const upi = (Shell.settings && Shell.settings.upi) || 'demo@upi';
-    h += `<section class="sg-card"><p>${esc(m.text)}</p><code>upi://pay?pa=${esc(upi)}&amp;am=${m.amount}&amp;cu=INR</code><div class="sg-row"><button type="button" data-act="play">${T.play}</button></div></section>`;
+    const S = Shell.settings || {}, pay = !S.controls || S.controls.includeUpi;
+    h += `<section class="sg-card"><p>${esc(m.text)}</p>${pay && S.upi ? `<code>UPI: ${esc(S.upi)}</code>` : ''}${pay && S.qr ? Shell.qrImg(S.qr) : ''}<div class="sg-row"><button type="button" data-act="play">${T.play}</button></div></section>`;
   }
   const btns = [...(r.opts || []).map((o) => o.label), ...(r.step === 'greet' ? [] : r.chips || [])];
   if (r.hint) h += `<p class="sg-hint">${esc(r.hint)}</p>`;

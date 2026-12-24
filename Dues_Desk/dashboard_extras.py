@@ -17,6 +17,7 @@ WhatsApp: when a buyer has a phone number (Contacts page) and the WhatsApp chann
 delivered to the buyer's WhatsApp by whatsapp.py, and the buyer's replies and delivery ticks come back into the same chat.
 Without a WhatsApp connection (no keys in .env) everything behaves as before: chats stay inside Dues Desk.
 """
+import base64
 import hashlib
 import re
 import uuid
@@ -77,6 +78,18 @@ def _settings(s):
             'channels': {'whatsapp': wa.enabled, 'sms': False, 'voice': False, 'email': False, 'chat': True, 'alerts': True},
             'safety': {'confirmPaid': False, 'confirmRemind': False, 'maskNumbers': True}}
     return st
+
+
+def seed_profile(s, user):
+    """Copy the sign-up details into the profile once. Anything already filled in stays."""
+    st = _settings(s)
+    if st.get('seeded'):
+        return
+    from whatsapp import normalize
+    phone = (user.phone and normalize(user.phone)) or user.phone
+    for key, value in (('name', user.name), ('shop', user.shop_name), ('phone', phone)):
+        st['profile'][key] = st['profile'].get(key) or (value or '')[:60]
+    st['seeded'] = True
 
 
 def _prepare(s):
@@ -428,11 +441,22 @@ def register(app, get_session, reminder_text):
                 await wa.send_reminder(j['sid'], s, c, msg, lang, tone, params)
             except WAError as e:
                 return _fail(e.code, e.http)
+            qr = st.get('qr')
+            if qr and st['controls']['includeUpi']:   # WhatsApp only accepts a picture if the buyer wrote recently
+                pic = {'id': _id('m'), 'from': 'me', 'kind': 'text', 'text': '📷 UPI scanner', 'qr': True, 'at': _iso(datetime.now())}
+                try:
+                    ext = 'png' if qr['mime'] == 'image/png' else 'jpg'
+                    await wa.send_file(j['sid'], s, c, pic, 'scanner.' + ext, base64.b64decode(qr['data']))
+                except WAError:
+                    pass
             result = 'whatsapp' if wa.mode == 'live' else 'demo'
         else:
             text = reminder_text(lang, tone, d)
             if st['controls']['includeUpi']:
-                text += '\nUPI: ' + (st['upi'] or 'demo@upi')   # your saved UPI id; the demo one until you add yours
+                if st['upi']:
+                    text += '\nUPI: ' + st['upi']
+                if st.get('qr'):
+                    msg['qr'] = True    # the chat draws the scanner under the UPI ID
             msg['text'] = text
             c['messages'].append(msg)
             touch(w)
